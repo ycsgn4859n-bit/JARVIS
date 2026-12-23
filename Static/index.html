@@ -12,9 +12,18 @@
     <meta name="apple-mobile-web-app-capable"
           content="yes">
 
-    <title>J.A.R.V.I.S. OS 6.2</title>
+    <title>J.A.R.V.I.S. OS 7.0</title>
 
     <link rel="stylesheet" href="/static/style.css?v=10">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <style>
+      #reminders-panel { margin: 12px auto 0; max-width: 360px; }
+      #reminders-panel button { display: inline-flex; min-height: 44px; padding: 8px 14px; align-items: center; justify-content: center; border: 1px solid #54ddff55; border-radius: 22px; background: #071a26; color: var(--cyan); font-size: 11px; letter-spacing: .08em; }
+      #reminders-panel [hidden] { display: none !important; }
+      #reminders-settings { margin-top: 12px; padding: 12px; background: #06121d; border: 1px solid #54ddff33; border-radius: 8px; }
+      #reminders-code { display: block; width: 100%; margin: 8px 0; }
+      #reminders-status { font-size: 12px; color: #a7c7d7; line-height: 1.5; margin: 8px 0; }
+    </style>
 </head>
 
 <body data-state="idle">
@@ -86,7 +95,7 @@
 
                 <small>INTERFACE</small>
 
-                <strong>MARK VI</strong>
+                <strong>MARK VII</strong>
 
             </div>
 
@@ -128,7 +137,7 @@
 
                 <div class="core-coordinate coordinate-right">
 
-                    <span>MARK VI</span>
+                    <span>MARK VII</span>
                     <span>AI INTERFACE</span>
                     <span>ACTIVE</span>
 
@@ -202,6 +211,17 @@
 
             <div class="voice-hint">
                 TOUCH CORE TO RESUME AUDIO
+            </div>
+
+            <div id="reminders-panel">
+                <button type="button" id="reminders-toggle" aria-expanded="false" aria-controls="reminders-settings">NOTISER</button>
+                <div id="reminders-settings" hidden>
+                    <p id="reminders-status" role="status">Aktivera notiser på denna enhet.</p>
+                    <input type="password" id="reminders-code" autocomplete="off" placeholder="Aktiveringskod" aria-label="Privat aktiveringskod">
+                    <button id="reminders-connect" type="button">Anslut</button>
+                    <button id="reminders-enable" type="button" hidden>Tillåt notiser</button>
+                    <button id="reminders-disable" type="button" hidden>Stäng av notiser</button>
+                </div>
             </div>
 
         </main>
@@ -287,7 +307,7 @@
 
         <footer>
 
-            <span>JARVIS OS // V6.2</span>
+            <span>JARVIS OS // V7.0</span>
 
             <span>STARK EDITION</span>
 
@@ -382,7 +402,8 @@
 
     <!-- JARVIS SYSTEM ENGINE -->
 
-    <script src="/static/app.js?v=10"></script>
+    <script src="/static/reminders.js?v=1"></script>
+    <script src="/static/app.js?v=11"></script>
 
 </body>
 </html>
