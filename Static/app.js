@@ -1,1435 +1,1091 @@
 
-const $ = s => document.querySelector(s);
-const messages = $('#messages');
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const messages = $('#messages'), prompt = $('#prompt'), wrap = $('.orb-wrap');
+  const mic = $('#mic'), status = $('#statusline');
 
-let history = [];
-let busy = false;
-let listening = false;
-let speechVersion = 0;
-let speechController = null;
-let currentAudio = null;
-let currentAudioURL = null;
+  const colors = {
+    idle:'#54ddff',
+    listening:'#46ffad',
+    thinking:'#ffb347',
+    searching:'#b478ff',
+    speaking:'#54ddff',
+    error:'#ff4545'
+  };
 
-let audioContext = null;
-let analyser = null;
-let audioSource = null;
-let audioData = null;
-let audioLevel = 0;
+  let history = [], busy = false, wakeOn = false;
+  let session = null, restart = null;
+  let voiceBusy = false, voiceId = 0;
+  let controller = null, audio = null, audioURL = null;
+  let ac = null, analyser = null, source = null;
+  let samples = null, level = 0;
 
-/* SYSTEMLÄGEN */
+  const SR = window.SpeechRecognition ||
+             window.webkitSpeechRecognition;
 
-const colors = {
-    idle: '#54ddff',
-    listening: '#46ffad',
-    thinking: '#ffb347',
-    searching: '#b478ff',
-    speaking: '#54ddff',
-    error: '#ff4545'
-};
+  function state(mode, text) {
+    document.body.dataset.state = mode;
+    document.body.style.setProperty('--cyan', colors[mode] || colors.idle);
+    status.textContent = text;
+    status.style.color = colors[mode] || colors.idle;
+  }
 
-function setState(state, text) {
+  /* RÖSTAKTIVERING */
 
-    document.body.dataset.state = state;
+  const toggle = document.createElement('button');
 
-    const color = colors[state] || colors.idle;
+  toggle.type = 'button';
 
-    document.body.style.setProperty('--cyan', color);
+  toggle.style.cssText =
+    'display:block;margin:10px auto 0;padding:0 15px;min-height:44px;border:1px solid #54ddff55;border-radius:22px;background:#071a26;color:var(--cyan);font-size:11px;letter-spacing:1px;cursor:pointer';
 
-    $('#statusline').textContent = text;
-    $('#statusline').style.color = color;
-}
+  toggle.disabled = !SR;
 
-function idle() {
-    setState('idle', 'INVÄNTAR INSTRUKTION');
-}
+  ($('.voice-hint') || status).after(toggle);
 
-idle();
+  function updateToggle() {
+    toggle.textContent = !SR
+      ? 'RÖSTAKTIVERING STÖDS INTE'
+      : wakeOn
+        ? 'HEJ JARVIS • PÅ'
+        : 'HEJ JARVIS • AV';
 
-/* JARVIS NEURAL PARTICLE ENGINE */
+    toggle.setAttribute('aria-pressed', String(wakeOn));
+  }
 
-const wrap = $('.orb-wrap');
+  updateToggle();
 
-wrap.replaceChildren();
+  function cancelMic() {
+    clearTimeout(restart);
+    restart = null;
 
-wrap.style.width = 'min(88vw, 390px)';
-wrap.style.height = 'min(88vw, 390px)';
-wrap.style.overflow = 'visible';
-wrap.style.background = 'transparent';
-wrap.style.transform = 'none';
-wrap.style.filter = 'none';
+    if (!session) return;
 
-const canvas = document.createElement('canvas');
+    const old = session;
+    session = null;
 
-canvas.style.width = '100%';
-canvas.style.height = '100%';
-canvas.style.display = 'block';
-canvas.style.pointerEvents = 'none';
+    clearTimeout(old.timer);
 
-wrap.appendChild(canvas);
+    try {
+      old.rec.abort();
+    } catch (_) {}
+  }
 
-const ctx = canvas.getContext('2d');
-
-let width = 0;
-let height = 0;
-
-function resizeSphere() {
-
-    const rect = wrap.getBoundingClientRect();
-
-    const dpr = Math.min(
-        window.devicePixelRatio || 1,
-        2
+  function standby() {
+    state(
+      'idle',
+      wakeOn ? 'VÄNTAR PÅ HEJ JARVIS' : 'INVÄNTAR INSTRUKTION'
     );
 
-    width = rect.width;
-    height = rect.height;
+    if (wakeOn && !document.hidden && !busy && !voiceBusy && !session) {
+      clearTimeout(restart);
 
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-
-resizeSphere();
-
-window.addEventListener('resize', resizeSphere);
-
-if ('ResizeObserver' in window) {
-    new ResizeObserver(resizeSphere).observe(wrap);
-}
-
-/* SKAPA 2400 PARTIKLAR */
-
-const particles = [];
-const particleCount = 2400;
-
-for (let i = 0; i < particleCount; i++) {
-
-    const y = 1 - (i / (particleCount - 1)) * 2;
-
-    const radius = Math.sqrt(1 - y * y);
-
-    const angle = Math.PI * (3 - Math.sqrt(5)) * i;
-
-    const depth = 0.72 + Math.random() * 0.28;
-
-    particles.push({
-
-        x: Math.cos(angle) * radius * depth,
-        y: y * depth,
-        z: Math.sin(angle) * radius * depth,
-
-        size: 0.4 + Math.random() * 1.3,
-        phase: Math.random() * Math.PI * 2,
-        speed: 0.5 + Math.random() * 2,
-        brightness: Math.random()
-    });
-}
-
-/* ENERGITRÅDAR */
-
-const filaments = [];
-
-for (let i = 0; i < 24; i++) {
-
-    filaments.push({
-
-        tilt: Math.random() * Math.PI,
-        phase: Math.random() * Math.PI * 2,
-        speed: 0.15 + Math.random() * 0.4,
-        radius: 0.8 + Math.random() * 0.22
-    });
-}
-
-/* LJUDANALYS */
-
-function prepareAudioContext() {
-
-    try {
-
-        const AudioContextClass =
-            window.AudioContext ||
-            window.webkitAudioContext;
-
-        if (!AudioContextClass) return;
-
-        if (!audioContext) {
-
-            audioContext = new AudioContextClass();
-        }
-
-        if (audioContext.state === 'suspended') {
-
-            audioContext.resume().catch(() => {});
-        }
-
-    } catch (e) {
-
-        console.warn('Ljudanalys stöds inte.');
+      restart = setTimeout(() => {
+        restart = null;
+        if (wakeOn) startMic('wake');
+      }, 500);
     }
-}
+  }
 
-document.addEventListener(
-    'pointerdown',
-    prepareAudioContext
-);
+  function disableWake(message) {
+    wakeOn = false;
 
-document.addEventListener(
-    'keydown',
-    prepareAudioContext
-);
+    cancelMic();
+    updateToggle();
 
-function connectAudioAnalyser(audio) {
-
-    if (!audioContext) return;
-
-    try {
-
-        analyser = audioContext.createAnalyser();
-
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.8;
-
-        audioData = new Uint8Array(
-            analyser.frequencyBinCount
-        );
-
-        audioSource =
-            audioContext.createMediaElementSource(audio);
-
-        audioSource.connect(analyser);
-
-        analyser.connect(audioContext.destination);
-
-    } catch (e) {
-
-        console.warn('Ljudanalys:', e.message);
-
-        if (audioSource && audioContext) {
-
-            try {
-                audioSource.disconnect();
-                audioSource.connect(audioContext.destination);
-            } catch (_) {}
-        }
-
-        analyser = null;
+    if (message) {
+      state('error', message);
+    } else if (!busy && !voiceBusy) {
+      standby();
     }
-}
+  }
 
-function getAudioLevel() {
+  function startMic(mode) {
+    if (!SR || session || busy || voiceBusy || document.hidden) return;
+    if (mode === 'wake' && !wakeOn) return;
 
-    if (
-        !analyser ||
-        !audioData ||
-        !currentAudio ||
-        currentAudio.paused ||
-        audioContext?.state !== 'running'
-    ) {
+    clearTimeout(restart);
+    restart = null;
 
-        audioLevel *= 0.9;
-
-        return audioLevel;
-    }
-
-    analyser.getByteFrequencyData(audioData);
-
-    let sum = 0;
-
-    const count = Math.min(48, audioData.length);
-
-    for (let i = 0; i < count; i++) {
-
-        sum += audioData[i];
-    }
-
-    const level = sum / count / 255;
-
-    audioLevel += (level - audioLevel) * 0.2;
-
-    return audioLevel;
-}
-
-/* 3D-PROJEKTION */
-
-let rotation = 0;
-let previousTime = 0;
-
-function project(x, y, z, angle, radius) {
-
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-
-    const rx = x * cos - z * sin;
-    const rz = x * sin + z * cos;
-
-    const tilt = 0.22;
-
-    const ry =
-        y * Math.cos(tilt) -
-        rz * Math.sin(tilt);
-
-    const depth =
-        y * Math.sin(tilt) +
-        rz * Math.cos(tilt);
-
-    const perspective = 3.8 / (3.8 - depth);
-
-    return {
-
-        x: width / 2 + rx * radius * perspective,
-
-        y: height / 2 + ry * radius * perspective,
-
-        z: depth,
-
-        scale: perspective
+    const rec = new SR();
+    const s = {
+      rec,
+      mode,
+      text:'',
+      error:'',
+      timer:null
     };
-}
 
-function hexToRGB(hex) {
+    session = s;
 
-    return {
+    rec.lang = 'sv-SE';
+    rec.continuous = false;
+    rec.interimResults = false;
 
-        r: parseInt(hex.slice(1, 3), 16),
+    rec.onstart = () => {
+      if (session !== s) return;
 
-        g: parseInt(hex.slice(3, 5), 16),
-
-        b: parseInt(hex.slice(5, 7), 16)
+      state(
+        mode === 'wake' ? 'idle' : 'listening',
+        mode === 'wake'
+          ? 'LYSSNAR EFTER HEJ JARVIS'
+          : 'LYSSNAR PÅ INSTRUKTION…'
+      );
     };
-}
 
-/* RENDERING AV ENERGISFÄREN */
+    rec.onresult = e => {
+      if (session !== s) return;
 
-function animateSphere(timestamp) {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) {
+          s.text += e.results[i][0].transcript + ' ';
+        }
+      }
 
-    requestAnimationFrame(animateSphere);
+      if (s.text.trim()) {
+        try {
+          rec.stop();
+        } catch (_) {}
+      }
+    };
 
-    if (document.hidden || !width || !height) {
+    rec.onerror = e => {
+      if (session === s) s.error = e.error || 'unknown';
+    };
 
-        previousTime = timestamp;
+    rec.onend = () => {
+      if (session !== s) return;
 
+      clearTimeout(s.timer);
+      session = null;
+
+      if (document.hidden) return;
+
+      if (s.error && !['no-speech','aborted'].includes(s.error)) {
+        disableWake('MIKROFONFEL – AKTIVERA IGEN');
         return;
+      }
+
+      const text = s.text.trim();
+
+      if (!text) {
+        standby();
+        return;
+      }
+
+      if (mode !== 'wake') {
+        send(text);
+        return;
+      }
+
+      const match = text.match(
+        /^\s*(?:hej|hey|hejsan)\s+(?:jarvis|järvis|javis)\b[\s,.:!?-]*/i
+      );
+
+      if (!match) {
+        standby();
+        return;
+      }
+
+      const command = text.slice(match[0].length).trim();
+
+      if (command) {
+        send(command);
+        return;
+      }
+
+      state('listening','JARVIS AKTIVERAD');
+
+      speak('Ja, sir?', () => {
+        if (!wakeOn || document.hidden) {
+          standby();
+          return;
+        }
+
+        state('listening','VAD KAN JAG GÖRA FÖR DIG?');
+
+        restart = setTimeout(() => {
+          restart = null;
+          if (wakeOn) startMic('command');
+        }, 500);
+      });
+    };
+
+    try {
+      rec.start();
+
+      s.timer = setTimeout(() => {
+        if (session === s) {
+          cancelMic();
+          standby();
+        }
+      }, mode === 'wake' ? 20000 : 15000);
+
+      state(
+        mode === 'wake' ? 'idle' : 'listening',
+        'AKTIVERAR MIKROFON…'
+      );
+
+    } catch (_) {
+      if (session === s) session = null;
+      disableWake('MIKROFONEN KUNDE INTE STARTA');
+    }
+  }
+
+  toggle.addEventListener('click', () => {
+    if (wakeOn) {
+      disableWake();
+      return;
     }
 
-    const dt = Math.min(
-        (timestamp - (previousTime || timestamp)) / 1000,
-        0.05
-    );
+    if (!SR || busy || voiceBusy) return;
 
-    previousTime = timestamp;
+    unlockAudio();
+    cancelMic();
 
-    const time = timestamp / 1000;
+    wakeOn = true;
 
-    const state = document.body.dataset.state;
+    updateToggle();
+    startMic('wake');
+  });
 
-    const color = colors[state] || colors.idle;
+  mic.disabled = !SR;
 
-    const rgb = hexToRGB(color);
+  mic.addEventListener('click', () => {
+    if (busy || !SR) return;
 
-    const level = getAudioLevel();
+    unlockAudio();
 
-    let speed = 0.18;
-    let energy = 0.05;
-
-    if (state === 'listening') {
-
-        speed = 0.4;
-        energy = 0.16 + Math.sin(time * 5) * 0.05;
+    if (session && session.mode !== 'wake') {
+      cancelMic();
+      standby();
+      return;
     }
 
-    if (state === 'thinking') {
+    const hadSession = !!session;
 
-        speed = 0.85;
-        energy = 0.2;
+    cancelMic();
+    stopVoice();
+
+    if (hadSession) {
+      restart = setTimeout(() => {
+        restart = null;
+        startMic('manual');
+      }, 500);
+    } else {
+      startMic('manual');
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) disableWake();
+  });
+
+  window.addEventListener('pagehide', () => {
+    wakeOn = false;
+    cancelMic();
+  });
+
+  /* ENERGISFÄR OCH LJUDANALYS */
+
+  function unlockAudio() {
+    try {
+      const AC = window.AudioContext ||
+                 window.webkitAudioContext;
+
+      if (!AC) return;
+
+      if (!ac) ac = new AC();
+
+      if (ac.state === 'suspended') {
+        ac.resume().catch(() => {});
+      }
+
+    } catch (_) {}
+  }
+
+  document.addEventListener('pointerdown', unlockAudio);
+  document.addEventListener('keydown', unlockAudio);
+
+  function connectAnalyser(a) {
+    if (!ac || ac.state !== 'running' || source) return;
+
+    try {
+      analyser = ac.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = .8;
+
+      samples = new Uint8Array(analyser.frequencyBinCount);
+
+      analyser.connect(ac.destination);
+
+      source = ac.createMediaElementSource(a);
+      source.connect(analyser);
+
+    } catch (_) {
+      if (source) {
+        try {
+          source.disconnect();
+          source.connect(ac.destination);
+        } catch (_) {}
+      }
+
+      analyser = null;
+      samples = null;
+    }
+  }
+
+  function soundLevel() {
+    if (analyser && samples && audio && !audio.paused && ac.state === 'running') {
+      analyser.getByteFrequencyData(samples);
+
+      let sum = 0;
+
+      for (let i = 0; i < 48; i++) {
+        sum += samples[i];
+      }
+
+      level += (sum / 48 / 255 - level) * .2;
+
+    } else {
+      level *= .9;
     }
 
-    if (state === 'searching') {
+    return level;
+  }
 
-        speed = 1.3;
-        energy = 0.25;
+  function initSphere() {
+    if (!wrap) return;
+
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d');
+
+    if (!ctx) return;
+
+    wrap.replaceChildren(c);
+
+    wrap.style.cssText +=
+      ';width:min(88vw,390px);height:min(88vw,390px);background:transparent;overflow:visible;transform:none;filter:none';
+
+    c.style.cssText =
+      'width:100%;height:100%;display:block;pointer-events:none';
+
+    let w=0, h=0, rot=0, last=0;
+
+    function resize() {
+      const r = wrap.getBoundingClientRect();
+      const d = Math.min(devicePixelRatio || 1, 2);
+
+      w = r.width;
+      h = r.height;
+
+      c.width = Math.round(w*d);
+      c.height = Math.round(h*d);
+
+      ctx.setTransform(d,0,0,d,0,0);
     }
 
-    if (state === 'speaking') {
+    resize();
 
-        speed = 0.35 + level;
+    window.addEventListener('resize',resize);
 
-        energy = analyser
-            ? 0.08 + level * 0.65
-            : 0.12 + Math.sin(time * 12) * 0.06;
+    if (window.ResizeObserver) {
+      new ResizeObserver(resize).observe(wrap);
     }
 
-    if (state === 'error') {
+    const pts = Array.from({length:2400},(_,i) => {
+      const y = 1-i/2399*2;
+      const a = i*Math.PI*(3-Math.sqrt(5));
+      const r = Math.sqrt(1-y*y);
+      const d = .72+Math.random()*.28;
 
-        speed = 0.7;
-        energy = 0.2;
-    }
+      return [
+        Math.cos(a)*r*d,
+        y*d,
+        Math.sin(a)*r*d,
+        .4+Math.random()*1.3,
+        Math.random()*6.28,
+        .5+Math.random()*2,
+        Math.random()
+      ];
+    });
 
-    rotation += speed * dt;
+    const filaments = Array.from({length:24},() => [
+      Math.random()*Math.PI,
+      Math.random()*6.28,
+      .15+Math.random()*.4,
+      .8+Math.random()*.22
+    ]);
 
-    ctx.clearRect(0, 0, width, height);
+    const reduced = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
 
-    const cx = width / 2;
-    const cy = height / 2;
+    function draw(ms) {
+      requestAnimationFrame(draw);
 
-    const radius =
-        Math.min(width, height) * 0.32 *
-        (1 + energy * 0.18);
+      const dt = Math.min((ms-(last||ms))/1000,.05);
 
-    /* MJUK ENERGIGLÖD */
+      last = ms;
 
-    const glow = ctx.createRadialGradient(
-        cx, cy, 0,
-        cx, cy, radius * 1.6
-    );
+      if(document.hidden || !w || !h) return;
 
-    glow.addColorStop(
-        0,
-        `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`
-    );
+      const t = reduced ? 0 : ms/1000;
+      const mode = document.body.dataset.state;
+      const hex = colors[mode] || colors.idle;
 
-    glow.addColorStop(
-        0.4,
-        `rgba(${rgb.r},${rgb.g},${rgb.b},0.07)`
-    );
+      const rgb = [1,3,5].map(
+        i => parseInt(hex.slice(i,i+2),16)
+      ).join(',');
 
-    glow.addColorStop(
-        1,
-        `rgba(${rgb.r},${rgb.g},${rgb.b},0)`
-    );
+      const l = soundLevel();
 
-    ctx.fillStyle = glow;
+      const energy = {
+        idle:.05,
+        listening:.16+Math.sin(t*5)*.05,
+        thinking:.2,
+        searching:.25,
+        speaking:analyser?.fftSize
+          ? .08+l*.65
+          : .12+Math.sin(t*12)*.06,
+        error:.2
+      }[mode] || .05;
 
-    ctx.fillRect(0, 0, width, height);
+      rot += (reduced ? 0 : ({
+        idle:.18,
+        listening:.4,
+        thinking:.85,
+        searching:1.3,
+        speaking:.35+l,
+        error:.7
+      }[mode] || .18))*dt;
 
-    ctx.globalCompositeOperation = 'lighter';
+      const radius = Math.min(w,h)*.32*(1+energy*.18);
 
-    /* RÖRLIGA PLASMATRÅDAR */
+      const co = Math.cos(rot);
+      const si = Math.sin(rot);
 
-    for (const filament of filaments) {
+      function p(x,y,z) {
+        const a = x*co-z*si;
+        const b = x*si+z*co;
 
+        const v = y*Math.cos(.22)-b*Math.sin(.22);
+
+        const depth = y*Math.sin(.22)+b*Math.cos(.22);
+
+        const k = 3.8/(3.8-depth);
+
+        return [
+          w/2+a*radius*k,
+          h/2+v*radius*k,
+          depth,
+          k
+        ];
+      }
+
+      ctx.clearRect(0,0,w,h);
+
+      const g = ctx.createRadialGradient(
+        w/2,h/2,0,w/2,h/2,radius*1.6
+      );
+
+      g.addColorStop(0,'rgba('+rgb+',.16)');
+      g.addColorStop(.4,'rgba('+rgb+',.07)');
+      g.addColorStop(1,'rgba('+rgb+',0)');
+
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,w,h);
+      ctx.globalCompositeOperation = 'lighter';
+
+      for(const f of filaments) {
         ctx.beginPath();
 
-        for (let j = 0; j <= 65; j++) {
+        for(let j=0;j<=65;j++) {
+          const a = j/65*Math.PI*1.8;
 
-            const a = j / 65 * Math.PI * 1.8;
+          const r = f[3]+Math.sin(a*5+t*2+f[1])*(.04+energy*.13);
 
-            const wave =
-                Math.sin(a * 5 + time * 2 + filament.phase)
-                * (0.04 + energy * 0.13);
+          const v = a+f[1]+t*f[2];
 
-            const r = filament.radius + wave;
+          const q = p(
+            Math.cos(v)*r,
+            Math.sin(v)*Math.cos(f[0])*r,
+            Math.sin(v)*Math.sin(f[0])*r
+          );
 
-            const angle =
-                a + filament.phase +
-                time * filament.speed;
-
-            const x = Math.cos(angle) * r;
-
-            const y =
-                Math.sin(angle) *
-                Math.cos(filament.tilt) * r;
-
-            const z =
-                Math.sin(angle) *
-                Math.sin(filament.tilt) * r;
-
-            const p = project(
-                x, y, z, rotation, radius
-            );
-
-            if (j === 0) {
-
-                ctx.moveTo(p.x, p.y);
-
-            } else {
-
-                ctx.lineTo(p.x, p.y);
-            }
+          if(j===0) ctx.moveTo(q[0],q[1]);
+          else ctx.lineTo(q[0],q[1]);
         }
 
         ctx.strokeStyle =
-            `rgba(${rgb.r},${rgb.g},${rgb.b},${0.045 + energy * 0.16})`;
+          'rgba('+rgb+','+(.045+energy*.16)+')';
 
-        ctx.lineWidth = 0.65;
-
+        ctx.lineWidth = .65;
         ctx.stroke();
-    }
+      }
 
-    /* LYSANDE PARTIKLAR */
+      for(const a of pts) {
+        const f = 1+Math.sin(a[4]+t*a[5]+a[1]*8)*(.025+energy*.13);
 
-    for (const particle of particles) {
-
-        const ripple =
-            Math.sin(
-                particle.phase +
-                time * particle.speed +
-                particle.y * 8
-            ) * (0.025 + energy * 0.13);
-
-        const expansion = 1 + ripple;
-
-        const p = project(
-
-            particle.x * expansion,
-
-            particle.y * expansion,
-
-            particle.z * expansion,
-
-            rotation,
-
-            radius
+        const q = p(
+          a[0]*f,
+          a[1]*f,
+          a[2]*f
         );
 
-        const depth = Math.max(
-            0,
-            Math.min(1, (p.z + 1.2) / 2.4)
+        const dep = Math.max(
+          0,Math.min(1,(q[2]+1.2)/2.4)
         );
 
-        const flicker =
-            0.75 +
-            Math.sin(time * 3 + particle.phase) * 0.25;
+        const alpha = (.1+dep*.7)*(.75+Math.sin(t*3+a[4])*.25);
 
-        const alpha = Math.min(
-            1,
-            (0.1 + depth * 0.7) * flicker
-        );
+        const size = a[3]*q[3]*(1+energy*.6);
 
-        const size =
-            particle.size *
-            p.scale *
-            (1 + energy * 0.6);
-
-        ctx.fillStyle =
-            `rgba(${rgb.r},${rgb.g},${rgb.b},${alpha})`;
+        ctx.fillStyle = 'rgba('+rgb+','+alpha+')';
 
         ctx.beginPath();
-
-        ctx.arc(
-            p.x,
-            p.y,
-            size,
-            0,
-            Math.PI * 2
-        );
-
+        ctx.arc(q[0],q[1],size,0,Math.PI*2);
         ctx.fill();
 
-        if (
-            particle.brightness > 0.97 &&
-            depth > 0.6
-        ) {
+        if(a[6]>.97 && dep>.6) {
+          ctx.fillStyle = 'rgba(230,250,255,'+alpha*.8+')';
 
-            ctx.fillStyle =
-                `rgba(230,250,255,${alpha * 0.8})`;
-
-            ctx.beginPath();
-
-            ctx.arc(
-                p.x,
-                p.y,
-                size * 0.5,
-                0,
-                Math.PI * 2
-            );
-
-            ctx.fill();
+          ctx.beginPath();
+          ctx.arc(q[0],q[1],size*.5,0,Math.PI*2);
+          ctx.fill();
         }
-    }
+      }
 
-    ctx.globalCompositeOperation = 'source-over';
+      ctx.globalCompositeOperation = 'source-over';
 
-    /* LJUDVÅGOR */
-
-    const bars = document.querySelectorAll(
-        '#waveform span'
-    );
-
-    bars.forEach((bar, i) => {
-
-        if (
-            state === 'speaking' &&
-            analyser &&
-            audioData
-        ) {
-
-            const index = Math.floor(
-                i / Math.max(1, bars.length - 1) * 48
-            );
-
-            const value = audioData[index] || 0;
-
-            bar.style.animation = 'none';
-
-            bar.style.height =
-                (3 + value / 255 * 30) + 'px';
+      document.querySelectorAll('#waveform span').forEach((bar,i) => {
+        if(mode==='speaking' && analyser && samples) {
+          bar.style.animation = 'none';
+          bar.style.height =
+            (3+(samples[Math.floor(i/40*48)]||0)/255*30)+'px';
 
         } else {
-
-            bar.style.removeProperty('animation');
-
-            bar.style.removeProperty('height');
+          bar.style.removeProperty('animation');
+          bar.style.removeProperty('height');
         }
-    });
-}
+      });
+    }
 
-requestAnimationFrame(animateSphere);
+    requestAnimationFrame(draw);
+  }
 
-/* PERMANENT LOKALT MINNE */
+  /* CHATT OCH MINNE */
 
-try {
-
+  try {
     const saved = JSON.parse(
-        localStorage.getItem('jarvis_history') || '[]'
+      localStorage.getItem('jarvis_history') || '[]'
     );
 
-    if (Array.isArray(saved)) {
-
-        history = saved.filter(m =>
-            m &&
-            ['user', 'assistant'].includes(m.role) &&
-            typeof m.content === 'string'
-        );
+    if(Array.isArray(saved)) {
+      history = saved.filter(m =>
+        m &&
+        ['user','assistant'].includes(m.role) &&
+        typeof m.content === 'string'
+      ).slice(-500);
     }
 
-} catch (e) {
+  } catch (_) {}
 
-    history = [];
-}
-
-function saveMemory() {
-
+  function saveMemory() {
     try {
+      localStorage.setItem(
+        'jarvis_history',
+        JSON.stringify(history)
+      );
+    } catch (_) {}
+  }
 
-        localStorage.setItem(
-            'jarvis_history',
-            JSON.stringify(history)
-        );
-
-    } catch (e) {
-
-        console.warn('Minnet kunde inte sparas.');
-    }
-}
-
-/* MEDDELANDEN */
-
-function addMessage(who, text) {
-
-    const div = document.createElement('div');
-
-    div.className = 'msg ' + who;
-
+  function add(who,text) {
+    const d = document.createElement('div');
     const label = document.createElement('label');
-
-    label.textContent =
-        who === 'user' ? 'DU' : 'JARVIS';
-
     const p = document.createElement('p');
 
+    d.className = 'msg '+who;
+
+    label.textContent = who==='user'?'DU':'JARVIS';
     p.textContent = text;
 
-    div.append(label, p);
-
-    messages.append(div);
+    d.append(label,p);
+    messages.append(d);
 
     messages.scrollTop = messages.scrollHeight;
 
     return p;
-}
+  }
 
-/* SÄKRA WEBBLÄNKAR */
-
-function safeURL(value) {
-
+  function safeURL(v) {
     try {
+      const u = new URL(v);
 
-        const url = new URL(value);
+      return ['https:','http:'].includes(u.protocol)
+        ? u.href
+        : null;
 
-        if (
-            url.protocol === 'https:' ||
-            url.protocol === 'http:'
-        ) {
+    } catch (_) {
+      return null;
+    }
+  }
 
-            return url.href;
-        }
+  function link(url,title) {
+    const a = document.createElement('a');
 
-    } catch (e) {}
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = title;
 
-    return null;
-}
+    a.style.cssText =
+      'color:#b478ff;font-size:11px;overflow-wrap:anywhere';
 
-/* KÄLLHÄNVISNINGAR */
+    return a;
+  }
 
-function renderCitations(p, text, citations) {
-
-    p.textContent = text;
-
-    if (!Array.isArray(citations)) return;
-
+  function render(p,text,citations,sources,web) {
     const chars = Array.from(text);
 
-    const valid = citations.filter(c =>
-        c &&
-        safeURL(c.url) &&
-        Number.isInteger(c.start) &&
-        Number.isInteger(c.end) &&
-        c.start >= 0 &&
-        c.end >= c.start &&
-        c.end <= chars.length
-    ).sort((a, b) => a.end - b.end);
-
-    if (!valid.length) return;
+    const valid = (
+      Array.isArray(citations) ? citations : []
+    ).filter(c =>
+      c &&
+      safeURL(c.url) &&
+      Number.isInteger(c.start) &&
+      Number.isInteger(c.end) &&
+      c.start>=0 &&
+      c.end>=c.start &&
+      c.end<=chars.length
+    ).sort((a,b)=>a.end-b.end);
 
     p.replaceChildren();
 
     let cursor = 0;
+    const nums = new Map();
 
-    const numbers = new Map();
+    for(const c of valid) {
+      if(c.end<cursor) continue;
 
-    valid.forEach(c => {
+      const url = safeURL(c.url);
 
-        if (c.end < cursor) return;
+      p.append(document.createTextNode(
+        chars.slice(cursor,c.end).join('')
+      ));
 
-        const url = safeURL(c.url);
+      if(!nums.has(url)) {
+        nums.set(url,nums.size+1);
+      }
 
-        p.append(
-            document.createTextNode(
-                chars.slice(cursor, c.end).join('')
-            )
-        );
+      const a = link(url,' ['+nums.get(url)+']');
 
-        if (!numbers.has(url)) {
+      a.title = c.title||url;
 
-            numbers.set(url, numbers.size + 1);
-        }
+      p.append(a);
 
-        const link = document.createElement('a');
+      cursor = c.end;
+    }
 
-        link.href = url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
+    p.append(document.createTextNode(
+      chars.slice(cursor).join('')
+    ));
 
-        link.textContent =
-            ' [' + numbers.get(url) + ']';
+    if(!web && !(Array.isArray(sources) && sources.length)) return;
 
-        link.title = c.title || url;
+    const d = document.createElement('div');
 
-        link.style.color = '#b478ff';
-        link.style.fontSize = '11px';
-        link.style.textDecoration = 'none';
+    d.style.cssText =
+      'margin-top:12px;padding-top:10px;border-top:1px solid #b478ff44;color:#b478ff;font-size:10px';
 
-        p.append(link);
-
-        cursor = c.end;
-    });
-
-    p.append(
-        document.createTextNode(
-            chars.slice(cursor).join('')
-        )
-    );
-}
-
-/* KLICKBARA KÄLLOR */
-
-function addSources(p, sources, webUsed) {
-
-    if (!webUsed && !sources?.length) return;
-
-    const container = document.createElement('div');
-
-    container.style.marginTop = '12px';
-    container.style.paddingTop = '10px';
-
-    container.style.borderTop =
-        '1px solid #b478ff44';
-
-    const title = document.createElement('div');
-
-    title.textContent = webUsed
-        ? '🌐 GLOBAL NETWORK // WEBBSÖKNING'
-        : 'KÄLLOR';
-
-    title.style.color = '#b478ff';
-    title.style.fontSize = '9px';
-    title.style.letterSpacing = '.1em';
-    title.style.marginBottom = '8px';
-
-    container.append(title);
+    d.textContent = web
+      ? 'GLOBAL NETWORK // WEBBSÖKNING'
+      : 'KÄLLOR';
 
     const seen = new Set();
 
-    if (Array.isArray(sources)) {
+    for(const s of Array.isArray(sources)?sources:[]) {
+      const url = s && safeURL(s.url);
 
-        sources.forEach(source => {
+      if(!url || seen.has(url)) continue;
 
-            if (!source) return;
+      seen.add(url);
 
-            const url = safeURL(source.url);
+      const a = link(url,'↗ '+(s.title||url));
 
-            if (!url || seen.has(url)) return;
+      a.style.display = 'block';
+      a.style.padding = '5px 0';
 
-            seen.add(url);
-
-            const link = document.createElement('a');
-
-            link.href = url;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-
-            link.textContent =
-                '↗ ' + (source.title || url);
-
-            link.style.display = 'block';
-            link.style.color = '#b478ff';
-            link.style.fontSize = '11px';
-            link.style.padding = '5px 0';
-            link.style.overflowWrap = 'anywhere';
-            link.style.textDecoration = 'none';
-
-            container.append(link);
-        });
+      d.append(a);
     }
 
-    if (!seen.size) {
+    if(!seen.size) {
+      const note = document.createElement('div');
 
-        const info = document.createElement('div');
+      note.textContent =
+        'Inga separata källänkar returnerades.';
 
-        info.textContent =
-            'Inga separata källänkar returnerades.';
-
-        info.style.fontSize = '10px';
-        info.style.color = '#648fa5';
-
-        container.append(info);
+      d.append(note);
     }
 
-    p.parentElement.append(container);
+    p.parentElement.append(d);
 
     messages.scrollTop = messages.scrollHeight;
-}
+  }
 
-/* ÅTERSTÄLL MINNE */
-
-history.forEach(m => {
-
-    const p = addMessage(
-
-        m.role === 'user' ? 'user' : 'jarvis',
-
-        m.content
+  for(const m of history) {
+    const p = add(
+      m.role==='user'?'user':'jarvis',
+      m.content
     );
 
-    if (m.role === 'assistant') {
-
-        renderCitations(
-            p,
-            m.content,
-            m.citations
-        );
-
-        addSources(
-            p,
-            m.sources,
-            m.web_used
-        );
+    if(m.role==='assistant') {
+      render(
+        p,
+        m.content,
+        m.citations,
+        m.sources,
+        m.web_used
+      );
     }
-});
+  }
 
-/* STOPPA RÖST */
+  /* CEDAR-RÖST */
 
-function stopSpeech() {
+  function stopVoice() {
+    voiceId++;
+    voiceBusy = false;
 
-    speechVersion++;
-
-    if (speechController) {
-
-        speechController.abort();
-        speechController = null;
+    if(controller) {
+      controller.abort();
+      controller = null;
     }
 
-    if (currentAudio) {
+    if(audio) {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.onplaying = null;
 
-        currentAudio.pause();
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
 
-        currentAudio.onended = null;
-        currentAudio.onerror = null;
-        currentAudio.onplaying = null;
-
-        currentAudio.removeAttribute('src');
-
-        currentAudio.load();
-
-        currentAudio = null;
+      audio = null;
     }
 
-    if (audioSource) {
+    if(source) {
+      try {
+        source.disconnect();
+      } catch (_) {}
 
-        try {
-            audioSource.disconnect();
-        } catch (e) {}
-
-        audioSource = null;
+      source = null;
     }
 
-    if (analyser) {
+    if(analyser) {
+      try {
+        analyser.disconnect();
+      } catch (_) {}
 
-        try {
-            analyser.disconnect();
-        } catch (e) {}
-
-        analyser = null;
+      analyser = null;
     }
 
-    audioData = null;
-    audioLevel = 0;
+    samples = null;
+    level = 0;
 
-    if (currentAudioURL) {
-
-        URL.revokeObjectURL(currentAudioURL);
-
-        currentAudioURL = null;
+    if(audioURL) {
+      URL.revokeObjectURL(audioURL);
+      audioURL = null;
     }
 
-    if ('speechSynthesis' in window) {
-
-        window.speechSynthesis.cancel();
+    if('speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
     }
-}
+  }
 
-/* RESERVRÖST */
+  async function speak(raw,done=standby) {
+    cancelMic();
+    stopVoice();
 
-function fallbackSpeak(text, version) {
+    voiceBusy = true;
 
-    if (version !== speechVersion) return;
+    const id = voiceId;
 
-    if (!('speechSynthesis' in window)) {
+    const text = raw
+      .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'$1')
+      .replace(/https?:\/\/[^\s]+/g,'')
+      .replace(/[*#`_]/g,'')
+      .replace(/\[\d+\]/g,'')
+      .trim();
 
-        setState(
-            'error',
-            'RÖSTEN KUNDE INTE SPELAS'
-        );
+    function finish() {
+      if(id!==voiceId) return;
 
+      stopVoice();
+      done();
+    }
+
+    function fallback() {
+      if(id!==voiceId) return;
+
+      if(audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        audio.onplaying = null;
+        audio.pause();
+      }
+
+      if(!('speechSynthesis' in window)) {
+        disableWake('RÖSTEN KUNDE INTE SPELAS');
+        stopVoice();
         return;
-    }
+      }
 
-    const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(text);
 
-    u.lang = 'sv-SE';
-    u.rate = 0.9;
-    u.pitch = 0.8;
+      u.lang = 'sv-SE';
+      u.rate = .9;
+      u.pitch = .8;
 
-    const voices =
-        window.speechSynthesis.getVoices();
+      u.voice = window.speechSynthesis.getVoices().find(
+        v=>v.lang.toLowerCase().startsWith('sv')
+      ) || null;
 
-    u.voice = voices.find(v =>
-        v.lang.toLowerCase().startsWith('sv')
-    ) || null;
-
-    u.onstart = () => {
-
-        if (version === speechVersion) {
-
-            setState(
-                'speaking',
-                'JARVIS TALAR // RESERVRÖST'
-            );
+      u.onstart = () => {
+        if(id===voiceId) {
+          state('speaking','JARVIS TALAR // RESERVRÖST');
         }
-    };
+      };
 
-    u.onend = () => {
+      u.onend = finish;
+      u.onerror = finish;
 
-        if (version === speechVersion) idle();
-    };
-
-    u.onerror = () => {
-
-        if (version === speechVersion) {
-
-            setState(
-                'error',
-                'RÖSTEN KUNDE INTE SPELAS'
-            );
-        }
-    };
-
-    try {
-
+      try {
         window.speechSynthesis.speak(u);
-
-    } catch (e) {
-
-        setState('error', 'RÖSTFEL');
-    }
-}
-
-/* RÖSTANPASSNING */
-
-function cleanSpeechText(text) {
-
-    return text
-
-        .replace(
-            /\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,
-            '$1'
-        )
-
-        .replace(/https?:\/\/[^\s]+/g, '')
-
-        .replace(/[*#`_]/g, '')
-
-        .replace(/\[\d+\]/g, '')
-
-        .trim();
-}
-
-/* OPENAI RÖSTMOTOR */
-
-async function speak(text) {
-
-    stopSpeech();
-
-    text = cleanSpeechText(text);
-
-    if (!text) {
-
-        idle();
-
-        return;
+      } catch (_) {
+        finish();
+      }
     }
 
-    const version = speechVersion;
+    if(!text) {
+      finish();
+      return;
+    }
 
-    speechController = new AbortController();
+    state('thinking','GENERERAR AI-RÖST');
 
-    setState(
-        'thinking',
-        'GENERERAR AI-RÖST'
-    );
+    controller = new AbortController();
 
     try {
+      const r = await fetch('/api/speech',{
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json'
+        },
+        signal:controller.signal,
+        body:JSON.stringify({
+          text:Array.from(text).slice(0,4000).join('')
+        })
+      });
 
-        const r = await fetch('/api/speech', {
+      if(id!==voiceId) return;
+      if(!r.ok) throw Error('AI-röst saknas');
 
-            method: 'POST',
+      const blob = await r.blob();
 
-            headers: {
-                'Content-Type': 'application/json'
-            },
+      if(id!==voiceId) return;
+      if(!blob.type.startsWith('audio/')) {
+        throw Error('Ogiltigt ljud');
+      }
 
-            signal: speechController.signal,
+      controller = null;
 
-            body: JSON.stringify({
-                text: text.slice(0, 4000)
-            })
-        });
+      audioURL = URL.createObjectURL(blob);
+      audio = new Audio(audioURL);
 
-        if (version !== speechVersion) return;
+      connectAnalyser(audio);
 
-        if (!r.ok) {
-
-            throw new Error(
-                'AI-rösten kunde inte laddas'
-            );
+      audio.onplaying = () => {
+        if(id===voiceId) {
+          state('speaking','JARVIS TALAR // AI VOICE');
         }
+      };
 
-        const blob = await r.blob();
+      audio.onended = finish;
+      audio.onerror = fallback;
 
-        if (version !== speechVersion) return;
+      try {
+        await audio.play();
 
-        if (!blob.type.startsWith('audio/')) {
+      } catch(e) {
+        if(id!==voiceId) return;
 
-            throw new Error('Ogiltigt ljudformat');
+        if(e.name==='NotAllowedError') {
+          state(
+            'idle',
+            'TRYCK PÅ KÄRNAN FÖR ATT SPELA RÖSTEN'
+          );
+
+        } else {
+          throw e;
         }
+      }
 
-        speechController = null;
-
-        currentAudioURL = URL.createObjectURL(blob);
-
-        const audio = new Audio(currentAudioURL);
-
-        currentAudio = audio;
-
-        audio.volume = 1;
-
-        if (audioContext?.state === 'running') {
-
-            connectAudioAnalyser(audio);
-        }
-
-        audio.onplaying = () => {
-
-            if (version === speechVersion) {
-
-                setState(
-                    'speaking',
-                    'JARVIS TALAR // AI VOICE'
-                );
-            }
-        };
-
-        audio.onended = () => {
-
-            if (version !== speechVersion) return;
-
-            stopSpeech();
-
-            idle();
-        };
-
-        audio.onerror = () => {
-
-            if (version !== speechVersion) return;
-
-            stopSpeech();
-
-            fallbackSpeak(
-                text,
-                speechVersion
-            );
-        };
-
-        try {
-
-            await audio.play();
-
-        } catch (e) {
-
-            if (version !== speechVersion) return;
-
-            if (e.name === 'NotAllowedError') {
-
-                setState(
-                    'idle',
-                    'TRYCK PÅ KÄRNAN FÖR ATT SPELA RÖSTEN'
-                );
-
-            } else {
-
-                throw e;
-            }
-        }
-
-    } catch (e) {
-
-        if (version !== speechVersion) return;
-
-        if (e.name === 'AbortError') return;
-
-        console.warn('AI-röst:', e.message);
-
-        stopSpeech();
-
-        setState(
-            'thinking',
-            'AKTIVERAR RESERVRÖST'
-        );
-
-        fallbackSpeak(
-            text,
-            speechVersion
-        );
+    } catch(e) {
+      if(id===voiceId && e.name!=='AbortError') {
+        fallback();
+      }
     }
-}
+  }
 
-/* MANUELL LJUDUPPSPELNING */
+  if(wrap) {
+    wrap.addEventListener('click',async()=>{
+      unlockAudio();
 
-wrap.addEventListener('click', async () => {
+      if(!audio || !audio.paused || busy || session) return;
 
-    prepareAudioContext();
+      try {
+        if(!source) connectAnalyser(audio);
 
-    if (!currentAudio || busy || listening) return;
+        await audio.play();
 
-    if (currentAudio.paused) {
+      } catch(_) {
+        state('error','TRYCK PÅ KÄRNAN IGEN');
+      }
+    });
+  }
 
-        try {
+  /* AI + INTERNET */
 
-            if (
-                !audioSource &&
-                audioContext?.state === 'running'
-            ) {
+  async function send(raw) {
+    const text = raw.trim();
 
-                connectAudioAnalyser(currentAudio);
-            }
+    if(!text || busy) return;
 
-            await currentAudio.play();
+    cancelMic();
+    stopVoice();
+    unlockAudio();
 
-        } catch (e) {
+    prompt.value = '';
 
-            setState(
-                'error',
-                'LJUDUPPSPELNING BLOCKERAD'
-            );
-        }
-    }
-});
+    if(text.toLowerCase()==='rensa minnet') {
+      history = [];
 
-/* AI-KOMMUNIKATION */
+      saveMemory();
 
-async function send(text) {
+      messages.replaceChildren();
 
-    if (!text.trim() || busy) return;
+      add('jarvis','Mitt lokala minne är nu rensat.');
 
-    prepareAudioContext();
-
-    stopSpeech();
-
-    if (text.trim().toLowerCase() === 'rensa minnet') {
-
-        history = [];
-
-        saveMemory();
-
-        messages.replaceChildren();
-
-        addMessage(
-            'jarvis',
-            'Mitt lokala minne är nu rensat.'
-        );
-
-        $('#prompt').value = '';
-
-        idle();
-
-        return;
+      standby();
+      return;
     }
 
     busy = true;
 
-    addMessage('user', text);
+    add('user',text);
 
-    $('#prompt').value = '';
+    state('thinking','BEARBETAR INSTRUKTION');
 
-    setState(
-        'thinking',
-        'BEARBETAR INSTRUKTION'
-    );
-
-    const pending = addMessage(
-        'jarvis',
-        'Analyserar…'
-    );
+    const pending = add('jarvis','Analyserar…');
 
     try {
+      const r = await fetch('/api/chat',{
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json'
+        },
+        body:JSON.stringify({
+          message:text,
+          history:history.slice(-20).map(m=>({
+            role:m.role,
+            content:m.content
+          }))
+        })
+      });
 
-        const r = await fetch('/api/chat', {
+      const data = await r.json();
 
-            method: 'POST',
+      if(!r.ok) {
+        throw Error(data.detail||'Okänt fel');
+      }
 
-            headers: {
-                'Content-Type': 'application/json'
-            },
+      if(typeof data.reply!=='string') {
+        throw Error('Ogiltigt AI-svar');
+      }
 
-            body: JSON.stringify({
+      const entry = {
+        role:'assistant',
+        content:data.reply,
+        sources:Array.isArray(data.sources)
+          ? data.sources : [],
+        citations:Array.isArray(data.citations)
+          ? data.citations : [],
+        web_used:data.web_used===true
+      };
 
-                message: text,
+      render(
+        pending,
+        entry.content,
+        entry.citations,
+        entry.sources,
+        entry.web_used
+      );
 
-                history: history.slice(-20).map(m => ({
-                    role: m.role,
-                    content: m.content
-                }))
-            })
-        });
+      history.push(
+        {role:'user',content:text},
+        entry
+      );
 
-        const data = await r.json();
+      history = history.slice(-500);
 
-        if (!r.ok) {
+      saveMemory();
 
-            throw new Error(
-                data.detail || 'Okänt fel'
-            );
-        }
+      messages.scrollTop = messages.scrollHeight;
 
-        if (typeof data.reply !== 'string') {
-
-            throw new Error('Ogiltigt AI-svar');
-        }
-
-        const sources = Array.isArray(data.sources)
-            ? data.sources
-            : [];
-
-        const citations = Array.isArray(data.citations)
-            ? data.citations
-            : [];
-
-        const webUsed = data.web_used === true;
-
-        renderCitations(
-            pending,
-            data.reply,
-            citations
+      if(entry.web_used) {
+        state(
+          'searching',
+          'GLOBAL NETWORK // SEARCH COMPLETE'
         );
 
-        addSources(
-            pending,
-            sources,
-            webUsed
+        await new Promise(
+          r=>setTimeout(r,1200)
         );
+      }
 
-        history.push({
+      busy = false;
 
-            role: 'user',
-            content: text
-        });
+      speak(entry.content);
 
-        history.push({
+    } catch(e) {
+      pending.textContent = e.message;
+      busy = false;
 
-            role: 'assistant',
-            content: data.reply,
-            sources: sources,
-            citations: citations,
-            web_used: webUsed
-        });
-
-        history = history.slice(-500);
-
-        saveMemory();
-
-        messages.scrollTop = messages.scrollHeight;
-
-        if (webUsed) {
-
-            setState(
-                'searching',
-                'GLOBAL NETWORK // SEARCH COMPLETE'
-            );
-
-            await new Promise(
-                resolve => setTimeout(resolve, 1200)
-            );
-        }
-
-        speak(data.reply);
-
-    } catch (e) {
-
-        pending.textContent = e.message;
-
-        setState(
-            'error',
-            'KONTROLLERA SYSTEMINSTÄLLNINGAR'
-        );
-
-    } finally {
-
-        busy = false;
+      disableWake('KONTROLLERA SYSTEMINSTÄLLNINGAR');
     }
-}
+  }
 
-/* SKICKA MEDDELANDEN */
-
-$('#chat-form').addEventListener('submit', e => {
-
+  $('#chat-form').addEventListener('submit',e=>{
     e.preventDefault();
+    send(prompt.value);
+  });
 
-    if (!listening) {
-
-        send($('#prompt').value);
-    }
-});
-
-/* SYSTEMKLOCKA */
-
-function updateClock() {
-
+  function clock() {
     $('#clock').textContent =
-        new Date().toLocaleTimeString('sv-SE');
-}
+      new Date().toLocaleTimeString('sv-SE');
+  }
 
-updateClock();
+  clock();
 
-setInterval(updateClock, 1000);
+  setInterval(clock,1000);
 
-/* MIKROFON */
+  standby();
 
-const SpeechRecognition =
-    window.SpeechRecognition ||
-    window.webkitSpeechRecognition;
+  try {
+    initSphere();
+  } catch(e) {
+    console.warn('Energisfär:',e);
+  }
 
-if (SpeechRecognition) {
-
-    const rec = new SpeechRecognition();
-
-    rec.lang = 'sv-SE';
-
-    rec.interimResults = false;
-
-    rec.onstart = () => {
-
-        listening = true;
-
-        setState(
-            'listening',
-            'LYSSNAR…'
-        );
-    };
-
-    rec.onresult = e => {
-
-        const text = e.results[0][0].transcript;
-
-        $('#prompt').value = text;
-
-        send(text);
-    };
-
-    rec.onerror = () => {
-
-        listening = false;
-
-        if (!busy) {
-
-            setState(
-                'error',
-                'MIKROFONEN KUNDE INTE ANVÄNDAS'
-            );
-        }
-    };
-
-    rec.onend = () => {
-
-        listening = false;
-
-        if (
-            document.body.dataset.state === 'listening'
-        ) {
-
-            idle();
-        }
-    };
-
-    $('#mic').addEventListener('click', () => {
-
-        if (busy || listening) return;
-
-        prepareAudioContext();
-
-        stopSpeech();
-
-        try {
-
-            listening = true;
-
-            rec.start();
-
-        } catch (e) {
-
-            listening = false;
-
-            setState(
-                'error',
-                'MIKROFONFEL'
-            );
-        }
-    });
-
-} else {
-
-    $('#mic').disabled = true;
-
-    $('#mic').title =
-        'Röstinmatning stöds inte';
-}
+})();
