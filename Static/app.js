@@ -5,6 +5,9 @@ let history = [];
 let busy = false;
 let listening = false;
 let speechVersion = 0;
+let speechController = null;
+let currentAudio = null;
+let currentAudioURL = null;
 
 /* SYSTEMLÄGEN OCH FÄRGER */
 
@@ -37,15 +40,11 @@ function setState(state, text) {
 
     if (wrap) {
         wrap.style.setProperty(
-            'filter',
-            'none',
-            'important'
+            'filter', 'none', 'important'
         );
 
         wrap.style.setProperty(
-            '--cyan',
-            color,
-            'important'
+            '--cyan', color, 'important'
         );
     }
 
@@ -75,6 +74,7 @@ function setState(state, text) {
     }
 
     document.querySelectorAll('.ring').forEach(ring => {
+
         if (ring.classList.contains('ring-b')) {
             ring.style.borderTopColor = color;
             ring.style.borderBottomColor = color;
@@ -88,6 +88,7 @@ function setState(state, text) {
                 state === 'speaking' ? '2s' : '9s';
 
         } else if (ring.classList.contains('ring-d')) {
+
             ring.style.borderLeftColor = color;
             ring.style.borderRightColor = color;
 
@@ -162,29 +163,52 @@ history.forEach(m => {
     );
 });
 
-/* RÖSTSYSTEM */
+/* STOPPA RÖST */
 
 function stopSpeech() {
     speechVersion++;
+
+    if (speechController) {
+        speechController.abort();
+        speechController = null;
+    }
+
+    if (currentAudio) {
+        currentAudio.pause();
+        currentAudio.onended = null;
+        currentAudio.onerror = null;
+        currentAudio.onplaying = null;
+        currentAudio.removeAttribute('src');
+        currentAudio.load();
+        currentAudio = null;
+    }
+
+    if (currentAudioURL) {
+        URL.revokeObjectURL(currentAudioURL);
+        currentAudioURL = null;
+    }
 
     if ('speechSynthesis' in window) {
         window.speechSynthesis.cancel();
     }
 }
 
-function speak(text) {
+/* RESERVRÖST */
+
+function fallbackSpeak(text, version) {
+
+    if (version !== speechVersion) return;
+
     if (!('speechSynthesis' in window)) {
-        idle();
+        setState('error', 'RÖSTEN KUNDE INTE SPELAS');
         return;
     }
 
-    stopSpeech();
-
-    const version = speechVersion;
     const u = new SpeechSynthesisUtterance(text);
 
     u.lang = 'sv-SE';
-    u.rate = 0.96;
+    u.rate = 0.9;
+    u.pitch = 0.8;
 
     const voices = window.speechSynthesis.getVoices();
 
@@ -194,39 +218,182 @@ function speak(text) {
 
     u.onstart = () => {
         if (version === speechVersion) {
-            setState('speaking', 'JARVIS TALAR');
+            setState(
+                'speaking',
+                'JARVIS TALAR // RESERVRÖST'
+            );
         }
     };
 
     u.onend = () => {
-        if (version === speechVersion) {
-            idle();
-        }
+        if (version === speechVersion) idle();
     };
 
     u.onerror = () => {
         if (version === speechVersion) {
-            idle();
+            setState('error', 'RÖSTEN KUNDE INTE SPELAS');
         }
     };
-
-    idle();
 
     try {
         window.speechSynthesis.speak(u);
     } catch (e) {
-        idle();
+        setState('error', 'RÖSTFEL');
     }
 }
+
+/* OPENAI RÖSTMOTOR */
+
+async function speak(text) {
+
+    stopSpeech();
+
+    const version = speechVersion;
+
+    speechController = new AbortController();
+
+    setState(
+        'thinking',
+        'GENERERAR AI-RÖST'
+    );
+
+    try {
+
+        const r = await fetch('/api/speech', {
+
+            method: 'POST',
+
+            headers: {
+                'Content-Type': 'application/json'
+            },
+
+            signal: speechController.signal,
+
+            body: JSON.stringify({
+                text: text.slice(0, 4000)
+            })
+        });
+
+        if (version !== speechVersion) return;
+
+        if (!r.ok) {
+            throw new Error('AI-rösten kunde inte laddas');
+        }
+
+        const blob = await r.blob();
+
+        if (version !== speechVersion) return;
+
+        if (!blob.type.startsWith('audio/')) {
+            throw new Error('Ogiltigt ljudformat');
+        }
+
+        speechController = null;
+
+        currentAudioURL = URL.createObjectURL(blob);
+
+        const audio = new Audio(currentAudioURL);
+
+        currentAudio = audio;
+
+        audio.volume = 1;
+
+        audio.onplaying = () => {
+
+            if (version === speechVersion) {
+
+                setState(
+                    'speaking',
+                    'JARVIS TALAR // AI VOICE'
+                );
+            }
+        };
+
+        audio.onended = () => {
+
+            if (version !== speechVersion) return;
+
+            stopSpeech();
+            idle();
+        };
+
+        audio.onerror = () => {
+
+            if (version !== speechVersion) return;
+
+            stopSpeech();
+            fallbackSpeak(text, speechVersion);
+        };
+
+        try {
+            await audio.play();
+
+        } catch (e) {
+
+            if (version !== speechVersion) return;
+
+            if (e.name === 'NotAllowedError') {
+
+                setState(
+                    'idle',
+                    'TRYCK PÅ KÄRNAN FÖR ATT SPELA RÖSTEN'
+                );
+
+            } else {
+                throw e;
+            }
+        }
+
+    } catch (e) {
+
+        if (version !== speechVersion) return;
+
+        if (e.name === 'AbortError') return;
+
+        console.warn('AI-röst:', e.message);
+
+        stopSpeech();
+
+        setState(
+            'thinking',
+            'AKTIVERAR RESERVRÖST'
+        );
+
+        fallbackSpeak(text, speechVersion);
+    }
+}
+
+/* MANUELL LJUDUPPSPELNING */
+
+$('.orb-wrap').addEventListener('click', async () => {
+
+    if (!currentAudio || busy || listening) return;
+
+    if (currentAudio.paused) {
+
+        try {
+            await currentAudio.play();
+
+        } catch (e) {
+
+            setState(
+                'error',
+                'LJUDUPPSPELNING BLOCKERAD'
+            );
+        }
+    }
+});
 
 /* AI-KOMMUNIKATION */
 
 async function send(text) {
+
     if (!text.trim() || busy) return;
 
     stopSpeech();
 
     if (text.trim().toLowerCase() === 'rensa minnet') {
+
         history = [];
 
         saveMemory();
@@ -241,6 +408,7 @@ async function send(text) {
         $('#prompt').value = '';
 
         idle();
+
         return;
     }
 
@@ -261,7 +429,9 @@ async function send(text) {
     );
 
     try {
+
         const r = await fetch('/api/chat', {
+
             method: 'POST',
 
             headers: {
@@ -303,6 +473,7 @@ async function send(text) {
         speak(data.reply);
 
     } catch (e) {
+
         pending.textContent = e.message;
 
         setState(
@@ -311,6 +482,7 @@ async function send(text) {
         );
 
     } finally {
+
         busy = false;
     }
 }
@@ -318,6 +490,7 @@ async function send(text) {
 /* SKICKA MEDDELANDEN */
 
 $('#chat-form').addEventListener('submit', e => {
+
     e.preventDefault();
 
     if (!listening) {
@@ -328,6 +501,7 @@ $('#chat-form').addEventListener('submit', e => {
 /* SYSTEMKLOCKA */
 
 function updateClock() {
+
     $('#clock').textContent =
         new Date().toLocaleTimeString('sv-SE');
 }
@@ -350,6 +524,7 @@ if (SpeechRecognition) {
     rec.interimResults = false;
 
     rec.onstart = () => {
+
         listening = true;
 
         setState(
@@ -359,6 +534,7 @@ if (SpeechRecognition) {
     };
 
     rec.onresult = e => {
+
         const text = e.results[0][0].transcript;
 
         $('#prompt').value = text;
@@ -367,9 +543,11 @@ if (SpeechRecognition) {
     };
 
     rec.onerror = () => {
+
         listening = false;
 
         if (!busy) {
+
             setState(
                 'error',
                 'MIKROFONEN KUNDE INTE ANVÄNDAS'
@@ -378,6 +556,7 @@ if (SpeechRecognition) {
     };
 
     rec.onend = () => {
+
         listening = false;
 
         if (
@@ -394,11 +573,13 @@ if (SpeechRecognition) {
         stopSpeech();
 
         try {
+
             listening = true;
 
             rec.start();
 
         } catch (e) {
+
             listening = false;
 
             setState(
@@ -409,6 +590,7 @@ if (SpeechRecognition) {
     });
 
 } else {
+
     $('#mic').disabled = true;
 
     $('#mic').title =
