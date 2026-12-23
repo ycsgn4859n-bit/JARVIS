@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "J.A.R.V.I.S.",
+  "short_name": "JARVIS",
+  "lang": "sv",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#02070c",
+  "theme_color": "#02070c"
+}
