@@ -10,11 +10,20 @@
   <div class="container">
     <h1>J.A.R.V.I.S.</h1>
     <p>PERSONAL AI SYSTEM</p>
-    <div id="status">SYSTEM ONLINE</div>
-    <div id="chat"></div>
-    <input id="message" placeholder="Skriv till JARVIS...">
-    <button id="send">SKICKA</button>
+
+    <div id="clock"></div>
+    <div id="statusline">SYSTEM ONLINE</div>
+
+    <div id="messages"></div>
+
+    <form id="chat-form">
+      <input id="prompt" type="text"
+        placeholder="Skriv till JARVIS...">
+      <button type="submit">SKICKA</button>
+      <button type="button" id="mic">🎙️</button>
+    </form>
   </div>
+
   <script src="app.js"></script>
 </body>
 </html>
