@@ -1,9 +1,149 @@
-const $=s=>document.querySelector(s);const messages=$('#messages');
-function addMessage(who,text){const div=document.createElement('div');div.className='msg '+who;const label=document.createElement('label');label.textContent=who==='user'?'DU':'JARVIS';const p=document.createElement('p');p.textContent=text;div.append(label,p);messages.append(div);messages.scrollTop=messages.scrollHeight;return p}
-function speak(text){if(!('speechSynthesis'in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='sv-SE';u.rate=.96;const voices=window.speechSynthesis.getVoices();u.voice=voices.find(v=>v.lang.toLowerCase().startsWith('sv'))||null;window.speechSynthesis.speak(u)}
-async function send(text){if(!text.trim())return;addMessage('user',text);$('#prompt').value='';$('#statusline').textContent='BEARBETAR INSTRUKTION';const pending=addMessage('jarvis','Analyserar…');try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});const data=await r.json();if(!r.ok)throw new Error(data.detail||'Okänt fel');pending.textContent=data.reply;$('#statusline').textContent='REDO FÖR NÄSTA INSTRUKTION';speak(data.reply)}catch(e){pending.textContent=e.message;$('#statusline').textContent='KONTROLLERA SYSTEMINSTÄLLNINGAR'}}
-$('#chat-form').addEventListener('submit',e=>{e.preventDefault();send($('#prompt').value)});
-$('#clock').textContent=new Date().toLocaleTimeString('sv-SE');setInterval(()=>$('#clock').textContent=new Date().toLocaleTimeString('sv-SE'),1000);
-const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(SpeechRecognition){const rec=new SpeechRecognition();rec.lang='sv-SE';rec.interimResults=false;rec.onstart=()=>$('#statusline').textContent='LYSSNAR…';rec.onresult=e=>{const t=e.results[0][0].transcript;$('#prompt').value=t;send(t)};rec.onerror=()=>$('#statusline').textContent='MIKROFONEN KUNDE INTE ANVÄNDAS';rec.onend=()=>{if($('#statusline').textContent==='LYSSNAR…')$('#statusline').textContent='JARVIS VÄNTAR'};$('#mic').addEventListener('click',()=>rec.start())}else{$('#mic').disabled=true;$('#mic').title='Röstinmatning stöds inte i denna webbläsare'}
-if('serviceWorker'in navigator)navigator.serviceWorker.register('/static/sw.js').catch(()=>{});
+const $ = s => document.querySelector(s);
+const messages = $('#messages');
+
+let history = [];
+let busy = false;
+
+function addMessage(who, text) {
+    const div = document.createElement('div');
+    div.className = 'msg ' + who;
+
+    const label = document.createElement('label');
+    label.textContent = who === 'user' ? 'DU' : 'JARVIS';
+
+    const p = document.createElement('p');
+    p.textContent = text;
+
+    div.append(label, p);
+    messages.append(div);
+    messages.scrollTop = messages.scrollHeight;
+
+    return p;
+}
+
+function speak(text) {
+    if (!('speechSynthesis' in window)) return;
+
+    window.speechSynthesis.cancel();
+
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'sv-SE';
+    u.rate = 0.96;
+
+    const voices = window.speechSynthesis.getVoices();
+    u.voice = voices.find(v =>
+        v.lang.toLowerCase().startsWith('sv')
+    ) || null;
+
+    window.speechSynthesis.speak(u);
+}
+
+async function send(text) {
+    if (!text.trim() || busy) return;
+
+    busy = true;
+
+    addMessage('user', text);
+    $('#prompt').value = '';
+    $('#statusline').textContent = 'BEARBETAR INSTRUKTION';
+
+    const pending = addMessage('jarvis', 'Analyserar…');
+
+    try {
+        const r = await fetch('/api/chat', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                message: text,
+                history: history.slice(-20)
+            })
+        });
+
+        const data = await r.json();
+
+        if (!r.ok) {
+            throw new Error(data.detail || 'Okänt fel');
+        }
+
+        pending.textContent = data.reply;
+
+        history.push({
+            role: 'user',
+            content: text
+        });
+
+        history.push({
+            role: 'assistant',
+            content: data.reply
+        });
+
+        history = history.slice(-20);
+
+        $('#statusline').textContent =
+            'REDO FÖR NÄSTA INSTRUKTION';
+
+        speak(data.reply);
+
+    } catch (e) {
+        pending.textContent = e.message;
+        $('#statusline').textContent =
+            'KONTROLLERA SYSTEMINSTÄLLNINGAR';
+    } finally {
+        busy = false;
+    }
+}
+
+$('#chat-form').addEventListener('submit', e => {
+    e.preventDefault();
+    send($('#prompt').value);
+});
+
+function updateClock() {
+    $('#clock').textContent =
+        new Date().toLocaleTimeString('sv-SE');
+}
+
+updateClock();
+setInterval(updateClock, 1000);
+
+const SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+if (SpeechRecognition) {
+    const rec = new SpeechRecognition();
+
+    rec.lang = 'sv-SE';
+    rec.interimResults = false;
+
+    rec.onstart = () => {
+        $('#statusline').textContent = 'LYSSNAR…';
+    };
+
+    rec.onresult = e => {
+        const text = e.results[0][0].transcript;
+        $('#prompt').value = text;
+        send(text);
+    };
+
+    rec.onerror = () => {
+        $('#statusline').textContent =
+            'MIKROFONEN KUNDE INTE ANVÄNDAS';
+    };
+
+    rec.onend = () => {
+        if ($('#statusline').textContent === 'LYSSNAR…') {
+            $('#statusline').textContent = 'JARVIS VÄNTAR';
+        }
+    };
+
+    $('#mic').addEventListener('click', () => {
+        if (!busy) rec.start();
+    });
+
+} else {
+    $('#mic').disabled = true;
+    $('#mic').title = 'Röstinmatning stöds inte';
+}
