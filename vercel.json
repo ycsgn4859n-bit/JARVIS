@@ -1,16 +1,8 @@
 {
   "rewrites": [
     {
-      "source": "/",
-      "destination": "/Static/index.html"
-    },
-    {
-      "source": "/style.css",
-      "destination": "/Static/style.css"
-    },
-    {
-      "source": "/app.js",
-      "destination": "/Static/app.js"
+      "source": "/(.*)",
+      "destination": "/api/index"
     }
   ]
 }
