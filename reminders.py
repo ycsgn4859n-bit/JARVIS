@@ -202,18 +202,18 @@ def reminder_command(message, token):
     try:
         verify_token(token)
         if listing:
-            rows = db('jarvis_reminders', params={'select': 'id,body,due_at,repeat_daily,status', 'status': 'in.(pending,sending,failed)', 'order': 'due_at.asc', 'limit': '30'}) or []
+            rows = db('jarvis_reminders', params={'select': 'id,body,due_at,repeat_daily,status', 'status': 'in.(pending,sending,failed)', 'kind': 'eq.reminder', 'order': 'due_at.asc', 'limit': '30'}) or []
             if not rows:
                 return 'Inga kommande påminnelser, sir.'
             return 'Dina påminnelser:\n' + '\n'.join(f"{r['id']}. {r['body']} – {fmt(r['due_at'])}" + (' (dagligen)' if r['repeat_daily'] else '') + (' [leveransfel]' if r['status']=='failed' else '') for r in rows)
         if cancel:
-            rows = db('jarvis_reminders', 'PATCH', {'id': 'eq.' + cancel.group(1), 'status': 'in.(pending,failed)'}, {'status': 'cancelled'}) or []
+            rows = db('jarvis_reminders', 'PATCH', {'id': 'eq.' + cancel.group(1), 'status': 'in.(pending,failed)', 'kind': 'eq.reminder'}, {'status': 'cancelled'}) or []
             return 'Påminnelsen har avbrutits, sir.' if rows else 'Påminnelsen finns inte eller har redan börjat skickas.'
         body, due, daily = parse_reminder(msg)
         devices = db('jarvis_push_subscriptions', params={'select': 'endpoint', 'limit': '1'})
         if not devices:
             return 'Aktivera notiser på din iPhone först med knappen under JARVIS-kärnan.'
-        pending = db('jarvis_reminders', params={'select': 'id', 'status': 'in.(pending,sending)', 'limit': '100'}) or []
+        pending = db('jarvis_reminders', params={'select': 'id', 'status': 'in.(pending,sending)', 'kind': 'eq.reminder', 'limit': '100'}) or []
         if len(pending) >= 100:
             return 'Du har redan 100 aktiva påminnelser. Avbryt en innan du skapar fler.'
         rows = db('jarvis_reminders', 'POST', payload={'body': body, 'due_at': due.astimezone(timezone.utc).isoformat(), 'repeat_daily': daily})

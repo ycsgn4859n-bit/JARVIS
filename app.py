@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from openai import OpenAI
 from reminders import router as reminders_router, reminder_command
+from morning import morning_command
 
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
@@ -414,7 +415,7 @@ def health():
     return {
         "status": "online",
         "assistant": "JARVIS",
-        "version": "7.0",
+        "version": "7.1",
         "web_search_configured": True,
         "ai_voice_configured": True,
         "memory_configured": memory_configured(),
@@ -435,6 +436,10 @@ def chat(req: ChatRequest):
             status_code=400,
             detail="Meddelandet är tomt."
         )
+
+    morning_reply = morning_command(req.message, req.reminder_token)
+    if morning_reply is not None:
+        return morning_reply
 
     reminder_reply = reminder_command(req.message, req.reminder_token)
     if reminder_reply is not None:

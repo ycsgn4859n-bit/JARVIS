@@ -47,8 +47,8 @@ export default { async fetch(req: Request) {
     const reminders = await db('rpc/jarvis_claim_reminders', 'POST', {}) || [];
     if (!reminders.length) return Response.json({ ok: true, processed: 0 });
     const devices = await db('jarvis_push_subscriptions?select=endpoint,subscription&limit=20') || [];
-    const results = await Promise.all(reminders.map(async (r: {id:number,body:string,due_at:string,lease_token:string}) => {
-      const payload = JSON.stringify({ title: 'J.A.R.V.I.S.', body: 'Påminnelse, sir. ' + r.body, tag: `jarvis-${r.id}-${r.due_at}`, url: '/' });
+    const results = await Promise.all(reminders.map(async (r: {id:number,body:string,due_at:string,lease_token:string,kind?:string}) => {
+      const payload = JSON.stringify({ title: 'J.A.R.V.I.S.', body: r.kind === 'morning' ? r.body : 'Påminnelse, sir. ' + r.body, tag: `jarvis-${r.id}-${r.due_at}`, url: '/' });
       const deliveries = await Promise.all(devices.map(async (device: {endpoint:string,subscription:webpush.PushSubscription}) => {
         if (!allowed(device.endpoint) || device.subscription.endpoint !== device.endpoint) return false;
         try {
