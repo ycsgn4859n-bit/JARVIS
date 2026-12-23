@@ -99,18 +99,18 @@ header {
     margin: 22px auto;
     display: grid;
     place-items: center;
+    transition: filter .2s ease;
 }
 
 .hud-grid {
     position: absolute;
     inset: 0;
     border-radius: 50%;
-    background:
-        repeating-conic-gradient(
-            from 0deg,
-            var(--cyan) 0deg 1deg,
-            transparent 1deg 6deg
-        );
+    background: repeating-conic-gradient(
+        from 0deg,
+        var(--cyan) 0deg 1deg,
+        transparent 1deg 6deg
+    );
     opacity: .6;
     mask: radial-gradient(
         transparent 65%,
@@ -366,36 +366,33 @@ footer {
     letter-spacing: .12em;
 }
 
-/* INTERAKTIVA SYSTEMLÄGEN */
+/* VILOLÄGE */
 
 body[data-state="idle"] {
     --cyan: #54ddff;
 }
 
+body[data-state="idle"] .orb-wrap {
+    filter: none;
+}
+
+/* LYSSNAR - GRÖN */
+
 body[data-state="listening"] {
     --cyan: #46ffad;
 }
 
-body[data-state="thinking"] {
-    --cyan: #ffb347;
-}
-
-body[data-state="speaking"] {
+body[data-state="listening"] .orb-wrap {
     --cyan: #54ddff;
+    filter: hue-rotate(310deg);
 }
-
-body[data-state="error"] {
-    --cyan: #ff4545;
-}
-
-/* LYSSNAR */
 
 body[data-state="listening"] .ring-b {
     animation-duration: 3s;
 }
 
 body[data-state="listening"] .orb {
-    animation-duration: 0.8s;
+    animation-duration: .8s;
 }
 
 body[data-state="listening"] .mic {
@@ -404,7 +401,16 @@ body[data-state="listening"] .mic {
     box-shadow: 0 0 20px #46ffad;
 }
 
-/* TÄNKER */
+/* TÄNKER - ORANGE */
+
+body[data-state="thinking"] {
+    --cyan: #ffb347;
+}
+
+body[data-state="thinking"] .orb-wrap {
+    --cyan: #54ddff;
+    filter: hue-rotate(190deg);
+}
 
 body[data-state="thinking"] .ring-b {
     animation-duration: 1.5s;
@@ -422,10 +428,18 @@ body[data-state="thinking"] .orb {
     animation-duration: 1s;
 }
 
-/* PRATAR */
+/* PRATAR - INTENSIV BLÅ */
+
+body[data-state="speaking"] {
+    --cyan: #54ddff;
+}
+
+body[data-state="speaking"] .orb-wrap {
+    filter: brightness(1.5);
+}
 
 body[data-state="speaking"] .orb {
-    animation-duration: 0.45s;
+    animation-duration: .45s;
 }
 
 body[data-state="speaking"] .ring-b {
@@ -436,10 +450,19 @@ body[data-state="speaking"] .ring-d {
     animation-duration: 3s;
 }
 
-/* SYSTEMFEL */
+/* SYSTEMFEL - RÖD */
+
+body[data-state="error"] {
+    --cyan: #ff4545;
+}
+
+body[data-state="error"] .orb-wrap {
+    --cyan: #54ddff;
+    filter: hue-rotate(160deg);
+}
 
 body[data-state="error"] .orb {
-    animation-duration: 0.6s;
+    animation-duration: .6s;
 }
 
 /* ANIMATIONER */
@@ -498,5 +521,6 @@ body[data-state="error"] .orb {
 @media (prefers-reduced-motion: reduce) {
     * {
         animation: none !important;
+        transition: none !important;
     }
 }
