@@ -4,6 +4,33 @@ const messages = $('#messages');
 let history = [];
 let busy = false;
 
+try {
+    const saved = JSON.parse(
+        localStorage.getItem('jarvis_history') || '[]'
+    );
+
+    if (Array.isArray(saved)) {
+        history = saved.filter(m =>
+            m &&
+            ['user', 'assistant'].includes(m.role) &&
+            typeof m.content === 'string'
+        );
+    }
+} catch (e) {
+    history = [];
+}
+
+function saveMemory() {
+    try {
+        localStorage.setItem(
+            'jarvis_history',
+            JSON.stringify(history)
+        );
+    } catch (e) {
+        console.warn('Minnet kunde inte sparas.');
+    }
+}
+
 function addMessage(who, text) {
     const div = document.createElement('div');
     div.className = 'msg ' + who;
@@ -21,6 +48,13 @@ function addMessage(who, text) {
     return p;
 }
 
+history.forEach(m => {
+    addMessage(
+        m.role === 'user' ? 'user' : 'jarvis',
+        m.content
+    );
+});
+
 function speak(text) {
     if (!('speechSynthesis' in window)) return;
 
@@ -31,6 +65,7 @@ function speak(text) {
     u.rate = 0.96;
 
     const voices = window.speechSynthesis.getVoices();
+
     u.voice = voices.find(v =>
         v.lang.toLowerCase().startsWith('sv')
     ) || null;
@@ -41,11 +76,22 @@ function speak(text) {
 async function send(text) {
     if (!text.trim() || busy) return;
 
+    if (text.trim().toLowerCase() === 'rensa minnet') {
+        history = [];
+        saveMemory();
+        messages.replaceChildren();
+        addMessage('jarvis', 'Mitt lokala minne är nu rensat.');
+        $('#prompt').value = '';
+        return;
+    }
+
     busy = true;
 
     addMessage('user', text);
     $('#prompt').value = '';
-    $('#statusline').textContent = 'BEARBETAR INSTRUKTION';
+
+    $('#statusline').textContent =
+        'BEARBETAR INSTRUKTION';
 
     const pending = addMessage('jarvis', 'Analyserar…');
 
@@ -79,7 +125,9 @@ async function send(text) {
             content: data.reply
         });
 
-        history = history.slice(-20);
+        history = history.slice(-500);
+
+        saveMemory();
 
         $('#statusline').textContent =
             'REDO FÖR NÄSTA INSTRUKTION';
@@ -88,8 +136,10 @@ async function send(text) {
 
     } catch (e) {
         pending.textContent = e.message;
+
         $('#statusline').textContent =
             'KONTROLLERA SYSTEMINSTÄLLNINGAR';
+
     } finally {
         busy = false;
     }
