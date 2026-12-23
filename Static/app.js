@@ -3,6 +3,19 @@ const messages = $('#messages');
 
 let history = [];
 let busy = false;
+let listening = false;
+let speechVersion = 0;
+
+function setState(state, text) {
+    document.body.dataset.state = state;
+    $('#statusline').textContent = text;
+}
+
+function idle() {
+    setState('idle', 'INVÄNTAR INSTRUKTION');
+}
+
+idle();
 
 try {
     const saved = JSON.parse(
@@ -55,12 +68,25 @@ history.forEach(m => {
     );
 });
 
+function stopSpeech() {
+    speechVersion++;
+
+    if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+    }
+}
+
 function speak(text) {
-    if (!('speechSynthesis' in window)) return;
+    if (!('speechSynthesis' in window)) {
+        idle();
+        return;
+    }
 
-    window.speechSynthesis.cancel();
+    stopSpeech();
 
+    const version = speechVersion;
     const u = new SpeechSynthesisUtterance(text);
+
     u.lang = 'sv-SE';
     u.rate = 0.96;
 
@@ -70,18 +96,46 @@ function speak(text) {
         v.lang.toLowerCase().startsWith('sv')
     ) || null;
 
-    window.speechSynthesis.speak(u);
+    u.onstart = () => {
+        if (version === speechVersion) {
+            setState('speaking', 'JARVIS TALAR');
+        }
+    };
+
+    u.onend = () => {
+        if (version === speechVersion) idle();
+    };
+
+    u.onerror = () => {
+        if (version === speechVersion) idle();
+    };
+
+    idle();
+
+    try {
+        window.speechSynthesis.speak(u);
+    } catch (e) {
+        idle();
+    }
 }
 
 async function send(text) {
     if (!text.trim() || busy) return;
 
+    stopSpeech();
+
     if (text.trim().toLowerCase() === 'rensa minnet') {
         history = [];
         saveMemory();
         messages.replaceChildren();
-        addMessage('jarvis', 'Mitt lokala minne är nu rensat.');
+
+        addMessage(
+            'jarvis',
+            'Mitt lokala minne är nu rensat.'
+        );
+
         $('#prompt').value = '';
+        idle();
         return;
     }
 
@@ -90,8 +144,7 @@ async function send(text) {
     addMessage('user', text);
     $('#prompt').value = '';
 
-    $('#statusline').textContent =
-        'BEARBETAR INSTRUKTION';
+    setState('thinking', 'BEARBETAR INSTRUKTION');
 
     const pending = addMessage('jarvis', 'Analyserar…');
 
@@ -129,16 +182,17 @@ async function send(text) {
 
         saveMemory();
 
-        $('#statusline').textContent =
-            'REDO FÖR NÄSTA INSTRUKTION';
+        messages.scrollTop = messages.scrollHeight;
 
         speak(data.reply);
 
     } catch (e) {
         pending.textContent = e.message;
 
-        $('#statusline').textContent =
-            'KONTROLLERA SYSTEMINSTÄLLNINGAR';
+        setState(
+            'error',
+            'KONTROLLERA SYSTEMINSTÄLLNINGAR'
+        );
 
     } finally {
         busy = false;
@@ -147,7 +201,10 @@ async function send(text) {
 
 $('#chat-form').addEventListener('submit', e => {
     e.preventDefault();
-    send($('#prompt').value);
+
+    if (!listening) {
+        send($('#prompt').value);
+    }
 });
 
 function updateClock() {
@@ -169,28 +226,48 @@ if (SpeechRecognition) {
     rec.interimResults = false;
 
     rec.onstart = () => {
-        $('#statusline').textContent = 'LYSSNAR…';
+        listening = true;
+        setState('listening', 'LYSSNAR…');
     };
 
     rec.onresult = e => {
         const text = e.results[0][0].transcript;
+
         $('#prompt').value = text;
         send(text);
     };
 
     rec.onerror = () => {
-        $('#statusline').textContent =
-            'MIKROFONEN KUNDE INTE ANVÄNDAS';
+        listening = false;
+
+        if (!busy) {
+            setState(
+                'error',
+                'MIKROFONEN KUNDE INTE ANVÄNDAS'
+            );
+        }
     };
 
     rec.onend = () => {
-        if ($('#statusline').textContent === 'LYSSNAR…') {
-            $('#statusline').textContent = 'JARVIS VÄNTAR';
+        listening = false;
+
+        if (document.body.dataset.state === 'listening') {
+            idle();
         }
     };
 
     $('#mic').addEventListener('click', () => {
-        if (!busy) rec.start();
+        if (busy || listening) return;
+
+        stopSpeech();
+
+        try {
+            listening = true;
+            rec.start();
+        } catch (e) {
+            listening = false;
+            setState('error', 'MIKROFONFEL');
+        }
     });
 
 } else {
