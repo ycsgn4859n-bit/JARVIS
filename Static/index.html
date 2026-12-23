@@ -3,27 +3,113 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>JARVIS</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <meta name="theme-color" content="#050b13">
+  <title>J.A.R.V.I.S.</title>
+  <link rel="stylesheet" href="/static/style.css?v=2">
 </head>
+
 <body>
-  <div class="container">
-    <h1>J.A.R.V.I.S.</h1>
-    <p>PERSONAL AI SYSTEM</p>
+  <div class="shell">
 
-    <div id="clock"></div>
-    <div id="statusline">SYSTEM ONLINE</div>
+    <header>
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <b>J.A.R.V.I.S.</b>
+          <small>STARK INDUSTRIES</small>
+        </div>
+      </div>
 
-    <div id="messages"></div>
+      <div class="status">
+        <i></i>
+        SYSTEM ONLINE
+      </div>
+    </header>
 
-    <form id="chat-form">
-      <input id="prompt" type="text"
-        placeholder="Skriv till JARVIS...">
-      <button type="submit">SKICKA</button>
-      <button type="button" id="mic">🎙️</button>
-    </form>
+    <main class="hero">
+
+      <div class="eyebrow">
+        ARTIFICIAL INTELLIGENCE SYSTEM
+      </div>
+
+      <div class="orb-wrap">
+        <div class="hud-grid"></div>
+        <div class="ring ring-a"></div>
+        <div class="ring ring-b"></div>
+        <div class="ring ring-c"></div>
+        <div class="ring ring-d"></div>
+        <div class="ring ring-e"></div>
+        <div class="ring ring-f"></div>
+
+        <div class="orb">
+          <div class="orb-core"></div>
+        </div>
+      </div>
+
+      <h1>J.A.R.V.I.S.</h1>
+
+      <p class="sub">
+        Just A Rather Very Intelligent System
+      </p>
+
+      <div class="statusline" id="statusline">
+        INVÄNTAR INSTRUKTION
+      </div>
+
+      <div class="system-data">
+        <span>AI CORE: ACTIVE</span>
+        <span>MEMORY: ENABLED</span>
+        <span>NETWORK: ONLINE</span>
+      </div>
+
+    </main>
+
+    <section class="console">
+
+      <div class="console-head">
+        <span>COMMUNICATION TERMINAL</span>
+        <span>SECURE</span>
+      </div>
+
+      <div class="messages" id="messages"></div>
+
+      <form id="chat-form">
+
+        <input
+          id="prompt"
+          type="text"
+          autocomplete="off"
+          placeholder="Ange instruktion..."
+          aria-label="Meddelande till JARVIS">
+
+        <button
+          type="button"
+          class="mic"
+          id="mic"
+          aria-label="Aktivera mikrofon">
+          🎙
+        </button>
+
+        <button type="submit" class="send">
+          SKICKA
+        </button>
+
+      </form>
+
+      <div class="hint">
+        STARK INDUSTRIES // PERSONAL AI INTERFACE
+      </div>
+
+    </section>
+
+    <footer>
+      <span>JARVIS OS // V2.0</span>
+      <span id="clock"></span>
+    </footer>
+
   </div>
 
   <script src="/static/app.js"></script>
+
 </body>
 </html>
