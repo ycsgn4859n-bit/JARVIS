@@ -1359,6 +1359,7 @@
 
                 body: JSON.stringify({
                     message: text,
+                    reminder_token: window.JarvisReminders?.token() || "",
 
                     history: history
                         .slice(-20)
