@@ -12,9 +12,9 @@
     <meta name="apple-mobile-web-app-capable"
           content="yes">
 
-    <title>J.A.R.V.I.S. OS 6.1</title>
+    <title>J.A.R.V.I.S. OS 6.2</title>
 
-    <link rel="stylesheet" href="/static/style.css?v=8">
+    <link rel="stylesheet" href="/static/style.css?v=10">
 </head>
 
 <body data-state="idle">
@@ -28,7 +28,9 @@
 
     <div class="boot-screen" id="boot-screen">
 
-        <div class="boot-logo">J.A.R.V.I.S.</div>
+        <div class="boot-logo">
+            J.A.R.V.I.S.
+        </div>
 
         <div class="boot-subtitle">
             STARK INDUSTRIES
@@ -55,17 +57,23 @@
                 <span class="brand-dot"></span>
 
                 <div>
+
                     <b>STARK INDUSTRIES</b>
+
                     <small>
                         ADVANCED INTELLIGENCE DIVISION
                     </small>
+
                 </div>
 
             </div>
 
             <div class="status">
+
                 <i></i>
+
                 SYSTEM ONLINE
+
             </div>
 
         </header>
@@ -75,18 +83,27 @@
         <div class="top-panel">
 
             <div class="panel-item">
+
                 <small>INTERFACE</small>
+
                 <strong>MARK VI</strong>
+
             </div>
 
             <div class="panel-item">
+
                 <small>OPERATOR</small>
+
                 <strong>ANTON</strong>
+
             </div>
 
             <div class="panel-item">
+
                 <small>LOCAL TIME</small>
+
                 <strong id="clock">00:00:00</strong>
+
             </div>
 
         </div>
@@ -102,15 +119,19 @@
             <div class="core-stage">
 
                 <div class="core-coordinate coordinate-left">
+
                     <span>SYS.06</span>
                     <span>NEURAL CORE</span>
                     <span>STARK TECH</span>
+
                 </div>
 
                 <div class="core-coordinate coordinate-right">
+
                     <span>MARK VI</span>
                     <span>AI INTERFACE</span>
                     <span>ACTIVE</span>
+
                 </div>
 
                 <div class="orb-wrap"
@@ -141,26 +162,40 @@
                  aria-hidden="true">
             </div>
 
+            <!-- SYSTEMINDIKATORER -->
+
             <div class="system-data">
 
                 <span>
+
                     <i class="indicator"></i>
+
                     AI CORE
+
                 </span>
 
                 <span>
+
                     <i class="indicator"></i>
+
                     MEMORY
+
                 </span>
 
                 <span>
+
                     <i class="indicator"></i>
+
                     VOICE
+
                 </span>
 
                 <span class="network">
+
                     <i class="indicator"></i>
+
                     GLOBAL NETWORK
+
                 </span>
 
             </div>
@@ -181,7 +216,7 @@
                  aria-live="polite">
             </div>
 
-            <!-- INTEGRERAT SKRIVFÄLT -->
+            <!-- SKRIVFÄLT -->
 
             <form id="chat-form">
 
@@ -191,6 +226,8 @@
                     autocomplete="off"
                     placeholder="Ange instruktion, sir..."
                     aria-label="Meddelande till JARVIS">
+
+                <!-- MIKROFON -->
 
                 <button
                     type="button"
@@ -220,6 +257,8 @@
 
                 </button>
 
+                <!-- SKICKA -->
+
                 <button
                     type="submit"
                     class="send"
@@ -248,7 +287,7 @@
 
         <footer>
 
-            <span>JARVIS OS // V6.1</span>
+            <span>JARVIS OS // V6.2</span>
 
             <span>STARK EDITION</span>
 
@@ -256,84 +295,94 @@
 
     </div>
 
-    <!-- SYSTEMANIMATIONER -->
+    <!-- ISOLERADE SYSTEMANIMATIONER -->
 
     <script>
 
-        const boot =
-            document.getElementById('boot-screen');
+        (function () {
 
-        const bootText =
-            document.getElementById('boot-text');
+            const bootScreen =
+                document.getElementById('boot-screen');
 
-        setTimeout(() => {
+            const bootStatus =
+                document.getElementById('boot-text');
 
-            bootText.textContent =
-                'LOADING NEURAL INTERFACE';
+            setTimeout(() => {
 
-        }, 500);
+                bootStatus.textContent =
+                    'LOADING NEURAL INTERFACE';
 
-        setTimeout(() => {
+            }, 500);
 
-            bootText.textContent =
-                'INTERFACE READY';
+            setTimeout(() => {
 
-        }, 1100);
+                bootStatus.textContent =
+                    'INTERFACE READY';
 
-        setTimeout(() => {
+            }, 1100);
 
-            boot.classList.add('boot-hidden');
+            setTimeout(() => {
 
-            boot.hidden = true;
+                bootScreen.classList.add('boot-hidden');
 
-        }, 1800);
+                bootScreen.hidden = true;
 
-        const waveform =
-            document.getElementById('waveform');
+            }, 1800);
 
-        for (let i = 0; i < 41; i++) {
+            /* LJUDVÅGOR */
 
-            const bar =
-                document.createElement('span');
+            const waveformContainer =
+                document.getElementById('waveform');
 
-            bar.style.setProperty('--i', i);
+            for (let i = 0; i < 41; i++) {
 
-            bar.style.setProperty(
-                '--height',
-                (8 + Math.random() * 32) + 'px'
-            );
+                const waveBar =
+                    document.createElement('span');
 
-            waveform.appendChild(bar);
-        }
+                waveBar.style.setProperty('--i', i);
 
-        const particles =
-            document.getElementById('particles');
+                waveBar.style.setProperty(
+                    '--height',
+                    (8 + Math.random() * 32) + 'px'
+                );
 
-        for (let i = 0; i < 35; i++) {
+                waveformContainer.appendChild(waveBar);
+            }
 
-            const particle =
-                document.createElement('span');
+            /* BAKGRUNDSPARTIKLAR */
 
-            particle.style.left =
-                Math.random() * 100 + '%';
+            const backgroundParticles =
+                document.getElementById('particles');
 
-            particle.style.top =
-                Math.random() * 100 + '%';
+            for (let i = 0; i < 35; i++) {
 
-            particle.style.animationDelay =
-                Math.random() * 10 + 's';
+                const backgroundParticle =
+                    document.createElement('span');
 
-            particle.style.animationDuration =
-                (5 + Math.random() * 15) + 's';
+                backgroundParticle.style.left =
+                    Math.random() * 100 + '%';
 
-            particles.appendChild(particle);
-        }
+                backgroundParticle.style.top =
+                    Math.random() * 100 + '%';
+
+                backgroundParticle.style.animationDelay =
+                    Math.random() * 10 + 's';
+
+                backgroundParticle.style.animationDuration =
+                    (5 + Math.random() * 15) + 's';
+
+                backgroundParticles.appendChild(
+                    backgroundParticle
+                );
+            }
+
+        })();
 
     </script>
 
     <!-- JARVIS SYSTEM ENGINE -->
 
-    <script src="/static/app.js?v=8"></script>
+    <script src="/static/app.js?v=10"></script>
 
 </body>
 </html>
