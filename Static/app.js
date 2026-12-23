@@ -1,3 +1,4 @@
+
 const $ = s => document.querySelector(s);
 const messages = $('#messages');
 
@@ -9,116 +10,571 @@ let speechController = null;
 let currentAudio = null;
 let currentAudioURL = null;
 
-/* SYSTEMLÄGEN OCH FÄRGER */
+let audioContext = null;
+let analyser = null;
+let audioSource = null;
+let audioData = null;
+let audioLevel = 0;
+
+/* SYSTEMLÄGEN */
+
+const colors = {
+    idle: '#54ddff',
+    listening: '#46ffad',
+    thinking: '#ffb347',
+    searching: '#b478ff',
+    speaking: '#54ddff',
+    error: '#ff4545'
+};
 
 function setState(state, text) {
 
     document.body.dataset.state = state;
 
-    const colors = {
-        idle: '#54ddff',
-        listening: '#46ffad',
-        thinking: '#ffb347',
-        searching: '#b478ff',
-        speaking: '#54ddff',
-        error: '#ff4545'
-    };
-
-    const speeds = {
-        idle: '3s',
-        listening: '0.8s',
-        thinking: '1s',
-        searching: '0.6s',
-        speaking: '0.45s',
-        error: '0.6s'
-    };
-
     const color = colors[state] || colors.idle;
 
     document.body.style.setProperty('--cyan', color);
-
-    const wrap = $('.orb-wrap');
-    const orb = $('.orb');
-    const core = $('.orb-core');
-
-    if (wrap) {
-
-        wrap.style.setProperty(
-            'filter', 'none', 'important'
-        );
-
-        wrap.style.setProperty(
-            '--cyan', color, 'important'
-        );
-    }
-
-    if (orb) {
-
-        orb.style.borderColor = color;
-
-        orb.style.background =
-            `radial-gradient(circle,
-            #ffffff 0%,
-            ${color} 25%,
-            #06354c 60%,
-            #020b13 100%)`;
-
-        orb.style.boxShadow =
-            `0 0 45px ${color}`;
-
-        orb.style.animationDuration =
-            speeds[state];
-    }
-
-    if (core) {
-
-        core.style.background = color;
-
-        core.style.boxShadow =
-            `0 0 25px ${color},
-             0 0 45px ${color}`;
-    }
-
-    document.querySelectorAll('.ring').forEach(ring => {
-
-        if (ring.classList.contains('ring-b')) {
-
-            ring.style.borderTopColor = color;
-            ring.style.borderBottomColor = color;
-
-            ring.style.filter =
-                `drop-shadow(0 0 6px ${color})`;
-
-            ring.style.animationDuration =
-                state === 'searching' ? '1s' :
-                state === 'thinking' ? '1.5s' :
-                state === 'listening' ? '3s' :
-                state === 'speaking' ? '2s' : '9s';
-
-        } else if (ring.classList.contains('ring-d')) {
-
-            ring.style.borderLeftColor = color;
-            ring.style.borderRightColor = color;
-
-        } else {
-
-            ring.style.borderColor = color;
-        }
-    });
 
     $('#statusline').textContent = text;
     $('#statusline').style.color = color;
 }
 
 function idle() {
-
-    setState(
-        'idle',
-        'INVÄNTAR INSTRUKTION'
-    );
+    setState('idle', 'INVÄNTAR INSTRUKTION');
 }
 
 idle();
+
+/* JARVIS NEURAL PARTICLE ENGINE */
+
+const wrap = $('.orb-wrap');
+
+wrap.replaceChildren();
+
+wrap.style.width = 'min(88vw, 390px)';
+wrap.style.height = 'min(88vw, 390px)';
+wrap.style.overflow = 'visible';
+wrap.style.background = 'transparent';
+wrap.style.transform = 'none';
+wrap.style.filter = 'none';
+
+const canvas = document.createElement('canvas');
+
+canvas.style.width = '100%';
+canvas.style.height = '100%';
+canvas.style.display = 'block';
+canvas.style.pointerEvents = 'none';
+
+wrap.appendChild(canvas);
+
+const ctx = canvas.getContext('2d');
+
+let width = 0;
+let height = 0;
+
+function resizeSphere() {
+
+    const rect = wrap.getBoundingClientRect();
+
+    const dpr = Math.min(
+        window.devicePixelRatio || 1,
+        2
+    );
+
+    width = rect.width;
+    height = rect.height;
+
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+resizeSphere();
+
+window.addEventListener('resize', resizeSphere);
+
+if ('ResizeObserver' in window) {
+    new ResizeObserver(resizeSphere).observe(wrap);
+}
+
+/* SKAPA 2400 PARTIKLAR */
+
+const particles = [];
+const particleCount = 2400;
+
+for (let i = 0; i < particleCount; i++) {
+
+    const y = 1 - (i / (particleCount - 1)) * 2;
+
+    const radius = Math.sqrt(1 - y * y);
+
+    const angle = Math.PI * (3 - Math.sqrt(5)) * i;
+
+    const depth = 0.72 + Math.random() * 0.28;
+
+    particles.push({
+
+        x: Math.cos(angle) * radius * depth,
+        y: y * depth,
+        z: Math.sin(angle) * radius * depth,
+
+        size: 0.4 + Math.random() * 1.3,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.5 + Math.random() * 2,
+        brightness: Math.random()
+    });
+}
+
+/* ENERGITRÅDAR */
+
+const filaments = [];
+
+for (let i = 0; i < 24; i++) {
+
+    filaments.push({
+
+        tilt: Math.random() * Math.PI,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.15 + Math.random() * 0.4,
+        radius: 0.8 + Math.random() * 0.22
+    });
+}
+
+/* LJUDANALYS */
+
+function prepareAudioContext() {
+
+    try {
+
+        const AudioContextClass =
+            window.AudioContext ||
+            window.webkitAudioContext;
+
+        if (!AudioContextClass) return;
+
+        if (!audioContext) {
+
+            audioContext = new AudioContextClass();
+        }
+
+        if (audioContext.state === 'suspended') {
+
+            audioContext.resume().catch(() => {});
+        }
+
+    } catch (e) {
+
+        console.warn('Ljudanalys stöds inte.');
+    }
+}
+
+document.addEventListener(
+    'pointerdown',
+    prepareAudioContext
+);
+
+document.addEventListener(
+    'keydown',
+    prepareAudioContext
+);
+
+function connectAudioAnalyser(audio) {
+
+    if (!audioContext) return;
+
+    try {
+
+        analyser = audioContext.createAnalyser();
+
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.8;
+
+        audioData = new Uint8Array(
+            analyser.frequencyBinCount
+        );
+
+        audioSource =
+            audioContext.createMediaElementSource(audio);
+
+        audioSource.connect(analyser);
+
+        analyser.connect(audioContext.destination);
+
+    } catch (e) {
+
+        console.warn('Ljudanalys:', e.message);
+
+        if (audioSource && audioContext) {
+
+            try {
+                audioSource.disconnect();
+                audioSource.connect(audioContext.destination);
+            } catch (_) {}
+        }
+
+        analyser = null;
+    }
+}
+
+function getAudioLevel() {
+
+    if (
+        !analyser ||
+        !audioData ||
+        !currentAudio ||
+        currentAudio.paused ||
+        audioContext?.state !== 'running'
+    ) {
+
+        audioLevel *= 0.9;
+
+        return audioLevel;
+    }
+
+    analyser.getByteFrequencyData(audioData);
+
+    let sum = 0;
+
+    const count = Math.min(48, audioData.length);
+
+    for (let i = 0; i < count; i++) {
+
+        sum += audioData[i];
+    }
+
+    const level = sum / count / 255;
+
+    audioLevel += (level - audioLevel) * 0.2;
+
+    return audioLevel;
+}
+
+/* 3D-PROJEKTION */
+
+let rotation = 0;
+let previousTime = 0;
+
+function project(x, y, z, angle, radius) {
+
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
+    const rx = x * cos - z * sin;
+    const rz = x * sin + z * cos;
+
+    const tilt = 0.22;
+
+    const ry =
+        y * Math.cos(tilt) -
+        rz * Math.sin(tilt);
+
+    const depth =
+        y * Math.sin(tilt) +
+        rz * Math.cos(tilt);
+
+    const perspective = 3.8 / (3.8 - depth);
+
+    return {
+
+        x: width / 2 + rx * radius * perspective,
+
+        y: height / 2 + ry * radius * perspective,
+
+        z: depth,
+
+        scale: perspective
+    };
+}
+
+function hexToRGB(hex) {
+
+    return {
+
+        r: parseInt(hex.slice(1, 3), 16),
+
+        g: parseInt(hex.slice(3, 5), 16),
+
+        b: parseInt(hex.slice(5, 7), 16)
+    };
+}
+
+/* RENDERING AV ENERGISFÄREN */
+
+function animateSphere(timestamp) {
+
+    requestAnimationFrame(animateSphere);
+
+    if (document.hidden || !width || !height) {
+
+        previousTime = timestamp;
+
+        return;
+    }
+
+    const dt = Math.min(
+        (timestamp - (previousTime || timestamp)) / 1000,
+        0.05
+    );
+
+    previousTime = timestamp;
+
+    const time = timestamp / 1000;
+
+    const state = document.body.dataset.state;
+
+    const color = colors[state] || colors.idle;
+
+    const rgb = hexToRGB(color);
+
+    const level = getAudioLevel();
+
+    let speed = 0.18;
+    let energy = 0.05;
+
+    if (state === 'listening') {
+
+        speed = 0.4;
+        energy = 0.16 + Math.sin(time * 5) * 0.05;
+    }
+
+    if (state === 'thinking') {
+
+        speed = 0.85;
+        energy = 0.2;
+    }
+
+    if (state === 'searching') {
+
+        speed = 1.3;
+        energy = 0.25;
+    }
+
+    if (state === 'speaking') {
+
+        speed = 0.35 + level;
+
+        energy = analyser
+            ? 0.08 + level * 0.65
+            : 0.12 + Math.sin(time * 12) * 0.06;
+    }
+
+    if (state === 'error') {
+
+        speed = 0.7;
+        energy = 0.2;
+    }
+
+    rotation += speed * dt;
+
+    ctx.clearRect(0, 0, width, height);
+
+    const cx = width / 2;
+    const cy = height / 2;
+
+    const radius =
+        Math.min(width, height) * 0.32 *
+        (1 + energy * 0.18);
+
+    /* MJUK ENERGIGLÖD */
+
+    const glow = ctx.createRadialGradient(
+        cx, cy, 0,
+        cx, cy, radius * 1.6
+    );
+
+    glow.addColorStop(
+        0,
+        `rgba(${rgb.r},${rgb.g},${rgb.b},0.16)`
+    );
+
+    glow.addColorStop(
+        0.4,
+        `rgba(${rgb.r},${rgb.g},${rgb.b},0.07)`
+    );
+
+    glow.addColorStop(
+        1,
+        `rgba(${rgb.r},${rgb.g},${rgb.b},0)`
+    );
+
+    ctx.fillStyle = glow;
+
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.globalCompositeOperation = 'lighter';
+
+    /* RÖRLIGA PLASMATRÅDAR */
+
+    for (const filament of filaments) {
+
+        ctx.beginPath();
+
+        for (let j = 0; j <= 65; j++) {
+
+            const a = j / 65 * Math.PI * 1.8;
+
+            const wave =
+                Math.sin(a * 5 + time * 2 + filament.phase)
+                * (0.04 + energy * 0.13);
+
+            const r = filament.radius + wave;
+
+            const angle =
+                a + filament.phase +
+                time * filament.speed;
+
+            const x = Math.cos(angle) * r;
+
+            const y =
+                Math.sin(angle) *
+                Math.cos(filament.tilt) * r;
+
+            const z =
+                Math.sin(angle) *
+                Math.sin(filament.tilt) * r;
+
+            const p = project(
+                x, y, z, rotation, radius
+            );
+
+            if (j === 0) {
+
+                ctx.moveTo(p.x, p.y);
+
+            } else {
+
+                ctx.lineTo(p.x, p.y);
+            }
+        }
+
+        ctx.strokeStyle =
+            `rgba(${rgb.r},${rgb.g},${rgb.b},${0.045 + energy * 0.16})`;
+
+        ctx.lineWidth = 0.65;
+
+        ctx.stroke();
+    }
+
+    /* LYSANDE PARTIKLAR */
+
+    for (const particle of particles) {
+
+        const ripple =
+            Math.sin(
+                particle.phase +
+                time * particle.speed +
+                particle.y * 8
+            ) * (0.025 + energy * 0.13);
+
+        const expansion = 1 + ripple;
+
+        const p = project(
+
+            particle.x * expansion,
+
+            particle.y * expansion,
+
+            particle.z * expansion,
+
+            rotation,
+
+            radius
+        );
+
+        const depth = Math.max(
+            0,
+            Math.min(1, (p.z + 1.2) / 2.4)
+        );
+
+        const flicker =
+            0.75 +
+            Math.sin(time * 3 + particle.phase) * 0.25;
+
+        const alpha = Math.min(
+            1,
+            (0.1 + depth * 0.7) * flicker
+        );
+
+        const size =
+            particle.size *
+            p.scale *
+            (1 + energy * 0.6);
+
+        ctx.fillStyle =
+            `rgba(${rgb.r},${rgb.g},${rgb.b},${alpha})`;
+
+        ctx.beginPath();
+
+        ctx.arc(
+            p.x,
+            p.y,
+            size,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+        if (
+            particle.brightness > 0.97 &&
+            depth > 0.6
+        ) {
+
+            ctx.fillStyle =
+                `rgba(230,250,255,${alpha * 0.8})`;
+
+            ctx.beginPath();
+
+            ctx.arc(
+                p.x,
+                p.y,
+                size * 0.5,
+                0,
+                Math.PI * 2
+            );
+
+            ctx.fill();
+        }
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+
+    /* LJUDVÅGOR */
+
+    const bars = document.querySelectorAll(
+        '#waveform span'
+    );
+
+    bars.forEach((bar, i) => {
+
+        if (
+            state === 'speaking' &&
+            analyser &&
+            audioData
+        ) {
+
+            const index = Math.floor(
+                i / Math.max(1, bars.length - 1) * 48
+            );
+
+            const value = audioData[index] || 0;
+
+            bar.style.animation = 'none';
+
+            bar.style.height =
+                (3 + value / 255 * 30) + 'px';
+
+        } else {
+
+            bar.style.removeProperty('animation');
+
+            bar.style.removeProperty('height');
+        }
+    });
+}
+
+requestAnimationFrame(animateSphere);
 
 /* PERMANENT LOKALT MINNE */
 
@@ -195,6 +651,7 @@ function safeURL(value) {
             url.protocol === 'https:' ||
             url.protocol === 'http:'
         ) {
+
             return url.href;
         }
 
@@ -203,7 +660,7 @@ function safeURL(value) {
     return null;
 }
 
-/* KÄLLHÄNVISNINGAR I TEXTEN */
+/* KÄLLHÄNVISNINGAR */
 
 function renderCitations(p, text, citations) {
 
@@ -228,6 +685,7 @@ function renderCitations(p, text, citations) {
     p.replaceChildren();
 
     let cursor = 0;
+
     const numbers = new Map();
 
     valid.forEach(c => {
@@ -243,6 +701,7 @@ function renderCitations(p, text, citations) {
         );
 
         if (!numbers.has(url)) {
+
             numbers.set(url, numbers.size + 1);
         }
 
@@ -318,7 +777,6 @@ function addSources(p, sources, webUsed) {
 
             link.href = url;
             link.target = '_blank';
-
             link.rel = 'noopener noreferrer';
 
             link.textContent =
@@ -329,7 +787,6 @@ function addSources(p, sources, webUsed) {
             link.style.fontSize = '11px';
             link.style.padding = '5px 0';
             link.style.overflowWrap = 'anywhere';
-
             link.style.textDecoration = 'none';
 
             container.append(link);
@@ -354,12 +811,14 @@ function addSources(p, sources, webUsed) {
     messages.scrollTop = messages.scrollHeight;
 }
 
-/* ÅTERSTÄLL SPARADE KONVERSATIONER */
+/* ÅTERSTÄLL MINNE */
 
 history.forEach(m => {
 
     const p = addMessage(
+
         m.role === 'user' ? 'user' : 'jarvis',
+
         m.content
     );
 
@@ -405,6 +864,27 @@ function stopSpeech() {
 
         currentAudio = null;
     }
+
+    if (audioSource) {
+
+        try {
+            audioSource.disconnect();
+        } catch (e) {}
+
+        audioSource = null;
+    }
+
+    if (analyser) {
+
+        try {
+            analyser.disconnect();
+        } catch (e) {}
+
+        analyser = null;
+    }
+
+    audioData = null;
+    audioLevel = 0;
 
     if (currentAudioURL) {
 
@@ -574,6 +1054,11 @@ async function speak(text) {
 
         audio.volume = 1;
 
+        if (audioContext?.state === 'running') {
+
+            connectAudioAnalyser(audio);
+        }
+
         audio.onplaying = () => {
 
             if (version === speechVersion) {
@@ -651,13 +1136,23 @@ async function speak(text) {
 
 /* MANUELL LJUDUPPSPELNING */
 
-$('.orb-wrap').addEventListener('click', async () => {
+wrap.addEventListener('click', async () => {
+
+    prepareAudioContext();
 
     if (!currentAudio || busy || listening) return;
 
     if (currentAudio.paused) {
 
         try {
+
+            if (
+                !audioSource &&
+                audioContext?.state === 'running'
+            ) {
+
+                connectAudioAnalyser(currentAudio);
+            }
 
             await currentAudio.play();
 
@@ -676,6 +1171,8 @@ $('.orb-wrap').addEventListener('click', async () => {
 async function send(text) {
 
     if (!text.trim() || busy) return;
+
+    prepareAudioContext();
 
     stopSpeech();
 
@@ -907,6 +1404,8 @@ if (SpeechRecognition) {
     $('#mic').addEventListener('click', () => {
 
         if (busy || listening) return;
+
+        prepareAudioContext();
 
         stopSpeech();
 
