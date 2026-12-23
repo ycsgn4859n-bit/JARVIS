@@ -1,115 +1,125 @@
 <!DOCTYPE html>
 <html lang="sv">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#050b13">
-  <title>J.A.R.V.I.S.</title>
-  <link rel="stylesheet" href="/static/style.css?v=2">
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#050b13">
+
+    <title>J.A.R.V.I.S.</title>
+
+    <link rel="stylesheet"
+          href="/static/style.css?v=3">
 </head>
 
-<body>
-  <div class="shell">
+<body data-state="idle">
 
-    <header>
-      <div class="brand">
-        <span class="brand-dot"></span>
-        <div>
-          <b>J.A.R.V.I.S.</b>
-          <small>STARK INDUSTRIES</small>
-        </div>
-      </div>
+    <div class="shell">
 
-      <div class="status">
-        <i></i>
-        SYSTEM ONLINE
-      </div>
-    </header>
+        <header>
+            <div class="brand">
+                <span class="brand-dot"></span>
 
-    <main class="hero">
+                <div>
+                    <b>J.A.R.V.I.S.</b>
+                    <small>STARK INDUSTRIES</small>
+                </div>
+            </div>
 
-      <div class="eyebrow">
-        ARTIFICIAL INTELLIGENCE SYSTEM
-      </div>
+            <div class="status">
+                <i></i>
+                SYSTEM ONLINE
+            </div>
+        </header>
 
-      <div class="orb-wrap">
-        <div class="hud-grid"></div>
-        <div class="ring ring-a"></div>
-        <div class="ring ring-b"></div>
-        <div class="ring ring-c"></div>
-        <div class="ring ring-d"></div>
-        <div class="ring ring-e"></div>
-        <div class="ring ring-f"></div>
+        <main class="hero">
 
-        <div class="orb">
-          <div class="orb-core"></div>
-        </div>
-      </div>
+            <div class="eyebrow">
+                ARTIFICIAL INTELLIGENCE SYSTEM
+            </div>
 
-      <h1>J.A.R.V.I.S.</h1>
+            <div class="orb-wrap">
 
-      <p class="sub">
-        Just A Rather Very Intelligent System
-      </p>
+                <div class="hud-grid"></div>
 
-      <div class="statusline" id="statusline">
-        INVÄNTAR INSTRUKTION
-      </div>
+                <div class="ring ring-a"></div>
+                <div class="ring ring-b"></div>
+                <div class="ring ring-c"></div>
+                <div class="ring ring-d"></div>
+                <div class="ring ring-e"></div>
+                <div class="ring ring-f"></div>
 
-      <div class="system-data">
-        <span>AI CORE: ACTIVE</span>
-        <span>MEMORY: ENABLED</span>
-        <span>NETWORK: ONLINE</span>
-      </div>
+                <div class="orb">
+                    <div class="orb-core"></div>
+                </div>
 
-    </main>
+            </div>
 
-    <section class="console">
+            <h1>J.A.R.V.I.S.</h1>
 
-      <div class="console-head">
-        <span>COMMUNICATION TERMINAL</span>
-        <span>SECURE</span>
-      </div>
+            <p class="sub">
+                Just A Rather Very Intelligent System
+            </p>
 
-      <div class="messages" id="messages"></div>
+            <div class="statusline" id="statusline">
+                INVÄNTAR INSTRUKTION
+            </div>
 
-      <form id="chat-form">
+            <div class="system-data">
+                <span>AI CORE: ACTIVE</span>
+                <span>MEMORY: ENABLED</span>
+                <span>NETWORK: ONLINE</span>
+            </div>
 
-        <input
-          id="prompt"
-          type="text"
-          autocomplete="off"
-          placeholder="Ange instruktion..."
-          aria-label="Meddelande till JARVIS">
+        </main>
 
-        <button
-          type="button"
-          class="mic"
-          id="mic"
-          aria-label="Aktivera mikrofon">
-          🎙
-        </button>
+        <section class="console">
 
-        <button type="submit" class="send">
-          SKICKA
-        </button>
+            <div class="console-head">
+                <span>COMMUNICATION TERMINAL</span>
+                <span>SECURE</span>
+            </div>
 
-      </form>
+            <div class="messages" id="messages"></div>
 
-      <div class="hint">
-        STARK INDUSTRIES // PERSONAL AI INTERFACE
-      </div>
+            <form id="chat-form">
 
-    </section>
+                <input
+                    id="prompt"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="Ange instruktion..."
+                    aria-label="Meddelande till JARVIS">
 
-    <footer>
-      <span>JARVIS OS // V2.0</span>
-      <span id="clock"></span>
-    </footer>
+                <button
+                    type="button"
+                    class="mic"
+                    id="mic"
+                    aria-label="Aktivera mikrofon">
+                    🎙
+                </button>
 
-  </div>
+                <button type="submit" class="send">
+                    SKICKA
+                </button>
 
-  <script src="/static/app.js"></script>
+            </form>
+
+            <div class="hint">
+                STARK INDUSTRIES // PERSONAL AI INTERFACE
+            </div>
+
+        </section>
+
+        <footer>
+            <span>JARVIS OS // V3.0</span>
+            <span id="clock"></span>
+        </footer>
+
+    </div>
+
+    <script src="/static/app.js?v=3"></script>
 
 </body>
 </html>
