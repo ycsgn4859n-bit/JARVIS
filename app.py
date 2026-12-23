@@ -19,11 +19,13 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from openai import OpenAI
+from reminders import router as reminders_router, reminder_command
 
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
 
 app = FastAPI(title="JARVIS Personal Assistant")
+app.include_router(reminders_router)
 
 app.mount(
     "/static",
@@ -40,6 +42,7 @@ class Message(BaseModel):
 class ChatRequest(BaseModel):
     message: str
     history: list[Message] = Field(default_factory=list)
+    reminder_token: str = Field(default="", max_length=128)
 
 
 class SpeechRequest(BaseModel):
@@ -375,6 +378,16 @@ def home():
     )
 
 
+@app.get("/sw.js")
+def notification_worker():
+    return FileResponse(BASE_DIR / "Static" / "sw.js", media_type="application/javascript", headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    return FileResponse(BASE_DIR / "Static" / "manifest.webmanifest", media_type="application/manifest+json")
+
+
 @app.get("/health")
 def health():
 
@@ -401,7 +414,7 @@ def health():
     return {
         "status": "online",
         "assistant": "JARVIS",
-        "version": "6.3",
+        "version": "7.0",
         "web_search_configured": True,
         "ai_voice_configured": True,
         "memory_configured": memory_configured(),
@@ -416,14 +429,18 @@ def health():
 @app.post("/api/chat")
 def chat(req: ChatRequest):
 
-    client = get_client()
-
     if not req.message.strip():
 
         raise HTTPException(
             status_code=400,
             detail="Meddelandet är tomt."
         )
+
+    reminder_reply = reminder_command(req.message, req.reminder_token)
+    if reminder_reply is not None:
+        return {"reply": reminder_reply, "web_used": False, "sources": [], "citations": []}
+
+    client = get_client()
 
     memories = []
     memory_changes = []
@@ -635,6 +652,7 @@ def chat(req: ChatRequest):
 
                 "Var tydlig, kortfattad och ärlig. "
 
+                "För faktiska påminnelser, hänvisa till ett tydligt kommando som påminn mig om gymmet klockan 18. Bekräfta aldrig en påminnelse som inte sparats av notissystemet. "
                 "Påstå aldrig att du utfört externa "
                 "åtgärder som du inte faktiskt utfört. "
 
