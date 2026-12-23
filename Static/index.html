@@ -3,14 +3,18 @@
 <html lang="sv">
 <head>
     <meta charset="UTF-8">
+
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
     <meta name="theme-color" content="#02070c">
-    <meta name="apple-mobile-web-app-capable" content="yes">
 
-    <title>J.A.R.V.I.S. OS 6.0</title>
+    <meta name="apple-mobile-web-app-capable"
+          content="yes">
 
-    <link rel="stylesheet" href="/static/style.css?v=6">
+    <title>J.A.R.V.I.S. OS 6.1</title>
+
+    <link rel="stylesheet" href="/static/style.css?v=8">
 </head>
 
 <body data-state="idle">
@@ -20,9 +24,15 @@
     <div class="scanlines"></div>
     <div class="particles" id="particles"></div>
 
+    <!-- SYSTEMUPPSTART -->
+
     <div class="boot-screen" id="boot-screen">
+
         <div class="boot-logo">J.A.R.V.I.S.</div>
-        <div class="boot-subtitle">STARK INDUSTRIES</div>
+
+        <div class="boot-subtitle">
+            STARK INDUSTRIES
+        </div>
 
         <div class="boot-progress">
             <div class="boot-progress-fill"></div>
@@ -31,18 +41,26 @@
         <div class="boot-text" id="boot-text">
             INITIALIZING SYSTEM
         </div>
+
     </div>
 
     <div class="shell">
 
+        <!-- SYSTEMHEADER -->
+
         <header>
 
             <div class="brand">
+
                 <span class="brand-dot"></span>
+
                 <div>
                     <b>STARK INDUSTRIES</b>
-                    <small>ADVANCED INTELLIGENCE DIVISION</small>
+                    <small>
+                        ADVANCED INTELLIGENCE DIVISION
+                    </small>
                 </div>
+
             </div>
 
             <div class="status">
@@ -52,7 +70,10 @@
 
         </header>
 
+        <!-- SYSTEMINFORMATION -->
+
         <div class="top-panel">
+
             <div class="panel-item">
                 <small>INTERFACE</small>
                 <strong>MARK VI</strong>
@@ -67,7 +88,10 @@
                 <small>LOCAL TIME</small>
                 <strong id="clock">00:00:00</strong>
             </div>
+
         </div>
+
+        <!-- NEURAL PARTICLE ENGINE -->
 
         <main class="hero">
 
@@ -94,32 +118,6 @@
                      tabindex="0"
                      aria-label="Spela upp JARVIS röst"
                      onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
-
-                    <div class="outer-halo"></div>
-                    <div class="orb-crosshair"></div>
-                    <div class="hud-grid"></div>
-
-                    <div class="orbit orbit-one"></div>
-                    <div class="orbit orbit-two"></div>
-                    <div class="orbit orbit-three"></div>
-
-                    <div class="ring ring-a"></div>
-                    <div class="ring ring-b"></div>
-                    <div class="ring ring-c"></div>
-                    <div class="ring ring-d"></div>
-                    <div class="ring ring-e"></div>
-                    <div class="ring ring-f"></div>
-
-                    <div class="ring ring-g"></div>
-                    <div class="ring ring-h"></div>
-
-                    <div class="radar-sweep"></div>
-
-                    <div class="orb">
-                        <div class="orb-inner"></div>
-                        <div class="orb-core"></div>
-                    </div>
-
                 </div>
 
             </div>
@@ -133,10 +131,13 @@
             <div class="statusline"
                  id="statusline"
                  aria-live="polite">
+
                 INVÄNTAR INSTRUKTION
+
             </div>
 
-            <div class="waveform" id="waveform"
+            <div class="waveform"
+                 id="waveform"
                  aria-hidden="true">
             </div>
 
@@ -170,24 +171,17 @@
 
         </main>
 
+        <!-- SÖMLÖS KONVERSATION -->
+
         <section class="console">
-
-            <div class="console-head">
-                <div class="console-title">
-                    <span class="terminal-dot"></span>
-                    COMMUNICATION TERMINAL
-                </div>
-
-                <span class="terminal-version">
-                    MARK VI
-                </span>
-            </div>
 
             <div class="messages"
                  id="messages"
                  role="log"
                  aria-live="polite">
             </div>
+
+            <!-- INTEGRERAT SKRIVFÄLT -->
 
             <form id="chat-form">
 
@@ -204,27 +198,35 @@
                     id="mic"
                     aria-label="Aktivera mikrofon">
 
-                    <svg width="22" height="22"
+                    <svg width="22"
+                         height="22"
                          viewBox="0 0 24 24"
                          fill="none"
                          stroke="currentColor"
                          stroke-width="1.5"
                          stroke-linecap="round">
 
-                        <rect x="9" y="2"
-                              width="6" height="13"
+                        <rect x="9"
+                              y="2"
+                              width="6"
+                              height="13"
                               rx="3"/>
 
                         <path d="M5 10v2a7 7 0 0 0 14 0v-2"/>
+
                         <path d="M12 19v3M8 22h8"/>
 
                     </svg>
 
                 </button>
 
-                <button type="submit" class="send">
+                <button
+                    type="submit"
+                    class="send"
+                    aria-label="Skicka meddelande">
 
-                    <svg width="20" height="20"
+                    <svg width="20"
+                         height="20"
                          viewBox="0 0 24 24"
                          fill="none"
                          stroke="currentColor"
@@ -233,6 +235,7 @@
                          stroke-linejoin="round">
 
                         <path d="m22 2-7 20-4-9-9-4Z"/>
+
                         <path d="M22 2 11 13"/>
 
                     </svg>
@@ -241,44 +244,60 @@
 
             </form>
 
-            <div class="hint">
-                STARK INDUSTRIES // PERSONAL AI SYSTEM
-            </div>
-
         </section>
 
         <footer>
-            <span>JARVIS OS // V6.0</span>
+
+            <span>JARVIS OS // V6.1</span>
+
             <span>STARK EDITION</span>
+
         </footer>
 
     </div>
 
-    <script src="/static/app.js?v=5"></script>
+    <!-- SYSTEMANIMATIONER -->
 
     <script>
-        const boot = document.getElementById('boot-screen');
-        const bootText = document.getElementById('boot-text');
+
+        const boot =
+            document.getElementById('boot-screen');
+
+        const bootText =
+            document.getElementById('boot-text');
 
         setTimeout(() => {
-            bootText.textContent = 'LOADING NEURAL INTERFACE';
+
+            bootText.textContent =
+                'LOADING NEURAL INTERFACE';
+
         }, 500);
 
         setTimeout(() => {
-            bootText.textContent = 'INTERFACE READY';
+
+            bootText.textContent =
+                'INTERFACE READY';
+
         }, 1100);
 
         setTimeout(() => {
+
             boot.classList.add('boot-hidden');
+
             boot.hidden = true;
+
         }, 1800);
 
-        const waveform = document.getElementById('waveform');
+        const waveform =
+            document.getElementById('waveform');
 
         for (let i = 0; i < 41; i++) {
-            const bar = document.createElement('span');
+
+            const bar =
+                document.createElement('span');
 
             bar.style.setProperty('--i', i);
+
             bar.style.setProperty(
                 '--height',
                 (8 + Math.random() * 32) + 'px'
@@ -287,13 +306,19 @@
             waveform.appendChild(bar);
         }
 
-        const particles = document.getElementById('particles');
+        const particles =
+            document.getElementById('particles');
 
         for (let i = 0; i < 35; i++) {
-            const particle = document.createElement('span');
 
-            particle.style.left = Math.random() * 100 + '%';
-            particle.style.top = Math.random() * 100 + '%';
+            const particle =
+                document.createElement('span');
+
+            particle.style.left =
+                Math.random() * 100 + '%';
+
+            particle.style.top =
+                Math.random() * 100 + '%';
 
             particle.style.animationDelay =
                 Math.random() * 10 + 's';
@@ -303,7 +328,12 @@
 
             particles.appendChild(particle);
         }
+
     </script>
+
+    <!-- JARVIS SYSTEM ENGINE -->
+
+    <script src="/static/app.js?v=8"></script>
 
 </body>
 </html>
