@@ -2,15 +2,34 @@
 <html lang="sv">
 <head>
     <meta charset="UTF-8">
+
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
     <meta name="theme-color" content="#050b13">
 
-    <title>J.A.R.V.I.S.</title>
+    <title>J.A.R.V.I.S. OS 4.0</title>
 
     <link rel="stylesheet"
-          href="/static/style.css?v=3">
+          href="/static/style.css?v=4">
+
+    <style>
+        .orb-wrap {
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .orb-wrap:active {
+            opacity: .85;
+        }
+
+        .voice-hint {
+            color: #648fa5;
+            font-size: 9px;
+            letter-spacing: .12em;
+            margin: 12px 0;
+        }
+    </style>
 </head>
 
 <body data-state="idle">
@@ -18,6 +37,7 @@
     <div class="shell">
 
         <header>
+
             <div class="brand">
                 <span class="brand-dot"></span>
 
@@ -31,6 +51,7 @@
                 <i></i>
                 SYSTEM ONLINE
             </div>
+
         </header>
 
         <main class="hero">
@@ -39,7 +60,12 @@
                 ARTIFICIAL INTELLIGENCE SYSTEM
             </div>
 
-            <div class="orb-wrap">
+            <div class="orb-wrap"
+                 role="button"
+                 tabindex="0"
+                 aria-label="Spela upp JARVIS röst"
+                 onclick=""
+                 onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
 
                 <div class="hud-grid"></div>
 
@@ -62,14 +88,27 @@
                 Just A Rather Very Intelligent System
             </p>
 
-            <div class="statusline" id="statusline">
+            <div class="statusline"
+                 id="statusline"
+                 aria-live="polite">
                 INVÄNTAR INSTRUKTION
             </div>
 
             <div class="system-data">
+
                 <span>AI CORE: ACTIVE</span>
+
                 <span>MEMORY: ENABLED</span>
+
+                <span>VOICE: AI / CEDAR</span>
+
                 <span>NETWORK: ONLINE</span>
+
+            </div>
+
+            <div class="voice-hint">
+                TRYCK PÅ KÄRNAN VID BLOCKERAD
+                LJUDUPPSPELNING
             </div>
 
         </main>
@@ -77,11 +116,16 @@
         <section class="console">
 
             <div class="console-head">
+
                 <span>COMMUNICATION TERMINAL</span>
+
                 <span>SECURE</span>
+
             </div>
 
-            <div class="messages" id="messages"></div>
+            <div class="messages"
+                 id="messages">
+            </div>
 
             <form id="chat-form">
 
@@ -100,26 +144,32 @@
                     🎙
                 </button>
 
-                <button type="submit" class="send">
+                <button
+                    type="submit"
+                    class="send">
                     SKICKA
                 </button>
 
             </form>
 
             <div class="hint">
-                STARK INDUSTRIES // PERSONAL AI INTERFACE
+                STARK INDUSTRIES //
+                AI GENERATED VOICE INTERFACE
             </div>
 
         </section>
 
         <footer>
-            <span>JARVIS OS // V3.0</span>
+
+            <span>JARVIS OS // V4.0</span>
+
             <span id="clock"></span>
+
         </footer>
 
     </div>
 
-    <script src="/static/app.js?v=3"></script>
+    <script src="/static/app.js?v=4"></script>
 
 </body>
 </html>
