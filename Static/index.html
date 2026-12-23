@@ -1,62 +1,37 @@
+
 <!DOCTYPE html>
 <html lang="sv">
 <head>
     <meta charset="UTF-8">
-
     <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+          content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#02070c">
+    <meta name="apple-mobile-web-app-capable" content="yes">
 
-    <meta name="theme-color" content="#050b13">
+    <title>J.A.R.V.I.S. OS 6.0</title>
 
-    <title>J.A.R.V.I.S. OS 5.0</title>
-
-    <link rel="stylesheet"
-          href="/static/style.css?v=5">
-
-    <style>
-        .orb-wrap {
-            cursor: pointer;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        .orb-wrap:active {
-            opacity: .85;
-        }
-
-        .voice-hint {
-            color: #648fa5;
-            font-size: 9px;
-            letter-spacing: .12em;
-            margin: 12px 0;
-        }
-
-        .system-data .network {
-            color: #b478ff;
-            border-color: #b478ff55;
-            background: #b478ff0a;
-        }
-
-        body[data-state="searching"] .ring-c {
-            animation-duration: 3s;
-        }
-
-        body[data-state="searching"] .ring-d {
-            animation-duration: 1.5s;
-        }
-
-        .msg a:hover {
-            text-decoration: underline !important;
-        }
-
-        .orb-wrap:focus-visible {
-            outline: 1px solid var(--cyan);
-            outline-offset: 6px;
-            border-radius: 50%;
-        }
-    </style>
+    <link rel="stylesheet" href="/static/style.css?v=6">
 </head>
 
 <body data-state="idle">
+
+    <div class="background-grid"></div>
+    <div class="background-glow"></div>
+    <div class="scanlines"></div>
+    <div class="particles" id="particles"></div>
+
+    <div class="boot-screen" id="boot-screen">
+        <div class="boot-logo">J.A.R.V.I.S.</div>
+        <div class="boot-subtitle">STARK INDUSTRIES</div>
+
+        <div class="boot-progress">
+            <div class="boot-progress-fill"></div>
+        </div>
+
+        <div class="boot-text" id="boot-text">
+            INITIALIZING SYSTEM
+        </div>
+    </div>
 
     <div class="shell">
 
@@ -64,10 +39,9 @@
 
             <div class="brand">
                 <span class="brand-dot"></span>
-
                 <div>
-                    <b>J.A.R.V.I.S.</b>
-                    <small>STARK INDUSTRIES</small>
+                    <b>STARK INDUSTRIES</b>
+                    <small>ADVANCED INTELLIGENCE DIVISION</small>
                 </div>
             </div>
 
@@ -78,29 +52,74 @@
 
         </header>
 
+        <div class="top-panel">
+            <div class="panel-item">
+                <small>INTERFACE</small>
+                <strong>MARK VI</strong>
+            </div>
+
+            <div class="panel-item">
+                <small>OPERATOR</small>
+                <strong>ANTON</strong>
+            </div>
+
+            <div class="panel-item">
+                <small>LOCAL TIME</small>
+                <strong id="clock">00:00:00</strong>
+            </div>
+        </div>
+
         <main class="hero">
 
             <div class="eyebrow">
-                ARTIFICIAL INTELLIGENCE SYSTEM
+                NEURAL INTELLIGENCE INTERFACE
             </div>
 
-            <div class="orb-wrap"
-                 role="button"
-                 tabindex="0"
-                 aria-label="Spela upp JARVIS röst"
-                 onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
+            <div class="core-stage">
 
-                <div class="hud-grid"></div>
+                <div class="core-coordinate coordinate-left">
+                    <span>SYS.06</span>
+                    <span>NEURAL CORE</span>
+                    <span>STARK TECH</span>
+                </div>
 
-                <div class="ring ring-a"></div>
-                <div class="ring ring-b"></div>
-                <div class="ring ring-c"></div>
-                <div class="ring ring-d"></div>
-                <div class="ring ring-e"></div>
-                <div class="ring ring-f"></div>
+                <div class="core-coordinate coordinate-right">
+                    <span>MARK VI</span>
+                    <span>AI INTERFACE</span>
+                    <span>ACTIVE</span>
+                </div>
 
-                <div class="orb">
-                    <div class="orb-core"></div>
+                <div class="orb-wrap"
+                     role="button"
+                     tabindex="0"
+                     aria-label="Spela upp JARVIS röst"
+                     onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
+
+                    <div class="outer-halo"></div>
+                    <div class="orb-crosshair"></div>
+                    <div class="hud-grid"></div>
+
+                    <div class="orbit orbit-one"></div>
+                    <div class="orbit orbit-two"></div>
+                    <div class="orbit orbit-three"></div>
+
+                    <div class="ring ring-a"></div>
+                    <div class="ring ring-b"></div>
+                    <div class="ring ring-c"></div>
+                    <div class="ring ring-d"></div>
+                    <div class="ring ring-e"></div>
+                    <div class="ring ring-f"></div>
+
+                    <div class="ring ring-g"></div>
+                    <div class="ring ring-h"></div>
+
+                    <div class="radar-sweep"></div>
+
+                    <div class="orb">
+                        <div class="orb-inner"></div>
+                        <div class="orb-core"></div>
+                    </div>
+
                 </div>
 
             </div>
@@ -108,7 +127,7 @@
             <h1>J.A.R.V.I.S.</h1>
 
             <p class="sub">
-                Just A Rather Very Intelligent System
+                JUST A RATHER VERY INTELLIGENT SYSTEM
             </p>
 
             <div class="statusline"
@@ -117,23 +136,36 @@
                 INVÄNTAR INSTRUKTION
             </div>
 
+            <div class="waveform" id="waveform"
+                 aria-hidden="true">
+            </div>
+
             <div class="system-data">
 
-                <span>AI CORE: ACTIVE</span>
+                <span>
+                    <i class="indicator"></i>
+                    AI CORE
+                </span>
 
-                <span>MEMORY: ENABLED</span>
+                <span>
+                    <i class="indicator"></i>
+                    MEMORY
+                </span>
 
-                <span>VOICE: AI / CEDAR</span>
+                <span>
+                    <i class="indicator"></i>
+                    VOICE
+                </span>
 
                 <span class="network">
+                    <i class="indicator"></i>
                     GLOBAL NETWORK
                 </span>
 
             </div>
 
             <div class="voice-hint">
-                TRYCK PÅ KÄRNAN VID BLOCKERAD
-                LJUDUPPSPELNING
+                TOUCH CORE TO RESUME AUDIO
             </div>
 
         </main>
@@ -141,15 +173,20 @@
         <section class="console">
 
             <div class="console-head">
+                <div class="console-title">
+                    <span class="terminal-dot"></span>
+                    COMMUNICATION TERMINAL
+                </div>
 
-                <span>COMMUNICATION TERMINAL</span>
-
-                <span>SECURE</span>
-
+                <span class="terminal-version">
+                    MARK VI
+                </span>
             </div>
 
             <div class="messages"
-                 id="messages">
+                 id="messages"
+                 role="log"
+                 aria-live="polite">
             </div>
 
             <form id="chat-form">
@@ -158,7 +195,7 @@
                     id="prompt"
                     type="text"
                     autocomplete="off"
-                    placeholder="Ange instruktion..."
+                    placeholder="Ange instruktion, sir..."
                     aria-label="Meddelande till JARVIS">
 
                 <button
@@ -166,33 +203,107 @@
                     class="mic"
                     id="mic"
                     aria-label="Aktivera mikrofon">
-                    🎙
+
+                    <svg width="22" height="22"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.5"
+                         stroke-linecap="round">
+
+                        <rect x="9" y="2"
+                              width="6" height="13"
+                              rx="3"/>
+
+                        <path d="M5 10v2a7 7 0 0 0 14 0v-2"/>
+                        <path d="M12 19v3M8 22h8"/>
+
+                    </svg>
+
                 </button>
 
                 <button type="submit" class="send">
-                    SKICKA
+
+                    <svg width="20" height="20"
+                         viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="1.5"
+                         stroke-linecap="round"
+                         stroke-linejoin="round">
+
+                        <path d="m22 2-7 20-4-9-9-4Z"/>
+                        <path d="M22 2 11 13"/>
+
+                    </svg>
+
                 </button>
 
             </form>
 
             <div class="hint">
-                STARK INDUSTRIES //
-                AI VOICE &amp; GLOBAL NETWORK
+                STARK INDUSTRIES // PERSONAL AI SYSTEM
             </div>
 
         </section>
 
         <footer>
-
-            <span>JARVIS OS // V5.0</span>
-
-            <span id="clock"></span>
-
+            <span>JARVIS OS // V6.0</span>
+            <span>STARK EDITION</span>
         </footer>
 
     </div>
 
     <script src="/static/app.js?v=5"></script>
+
+    <script>
+        const boot = document.getElementById('boot-screen');
+        const bootText = document.getElementById('boot-text');
+
+        setTimeout(() => {
+            bootText.textContent = 'LOADING NEURAL INTERFACE';
+        }, 500);
+
+        setTimeout(() => {
+            bootText.textContent = 'INTERFACE READY';
+        }, 1100);
+
+        setTimeout(() => {
+            boot.classList.add('boot-hidden');
+            boot.hidden = true;
+        }, 1800);
+
+        const waveform = document.getElementById('waveform');
+
+        for (let i = 0; i < 41; i++) {
+            const bar = document.createElement('span');
+
+            bar.style.setProperty('--i', i);
+            bar.style.setProperty(
+                '--height',
+                (8 + Math.random() * 32) + 'px'
+            );
+
+            waveform.appendChild(bar);
+        }
+
+        const particles = document.getElementById('particles');
+
+        for (let i = 0; i < 35; i++) {
+            const particle = document.createElement('span');
+
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.top = Math.random() * 100 + '%';
+
+            particle.style.animationDelay =
+                Math.random() * 10 + 's';
+
+            particle.style.animationDuration =
+                (5 + Math.random() * 15) + 's';
+
+            particles.appendChild(particle);
+        }
+    </script>
 
 </body>
 </html>
