@@ -10,14 +10,14 @@ from openai import OpenAI
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
 app = FastAPI(title="JARVIS Personal Assistant")
-app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+app.mount("/Static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 class ChatRequest(BaseModel):
     message: str
 
 @app.get("/")
 def home():
-    return FileResponse(BASE_DIR / "static" / "index.html")
+    return FileResponse(BASE_DIR / "Static" / "index.html")
 
 @app.get("/health")
 def health():
