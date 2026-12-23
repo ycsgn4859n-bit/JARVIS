@@ -8,10 +8,10 @@
 
     <meta name="theme-color" content="#050b13">
 
-    <title>J.A.R.V.I.S. OS 4.0</title>
+    <title>J.A.R.V.I.S. OS 5.0</title>
 
     <link rel="stylesheet"
-          href="/static/style.css?v=4">
+          href="/static/style.css?v=5">
 
     <style>
         .orb-wrap {
@@ -28,6 +28,30 @@
             font-size: 9px;
             letter-spacing: .12em;
             margin: 12px 0;
+        }
+
+        .system-data .network {
+            color: #b478ff;
+            border-color: #b478ff55;
+            background: #b478ff0a;
+        }
+
+        body[data-state="searching"] .ring-c {
+            animation-duration: 3s;
+        }
+
+        body[data-state="searching"] .ring-d {
+            animation-duration: 1.5s;
+        }
+
+        .msg a:hover {
+            text-decoration: underline !important;
+        }
+
+        .orb-wrap:focus-visible {
+            outline: 1px solid var(--cyan);
+            outline-offset: 6px;
+            border-radius: 50%;
         }
     </style>
 </head>
@@ -64,7 +88,6 @@
                  role="button"
                  tabindex="0"
                  aria-label="Spela upp JARVIS röst"
-                 onclick=""
                  onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
 
                 <div class="hud-grid"></div>
@@ -102,7 +125,9 @@
 
                 <span>VOICE: AI / CEDAR</span>
 
-                <span>NETWORK: ONLINE</span>
+                <span class="network">
+                    GLOBAL NETWORK
+                </span>
 
             </div>
 
@@ -144,9 +169,7 @@
                     🎙
                 </button>
 
-                <button
-                    type="submit"
-                    class="send">
+                <button type="submit" class="send">
                     SKICKA
                 </button>
 
@@ -154,14 +177,14 @@
 
             <div class="hint">
                 STARK INDUSTRIES //
-                AI GENERATED VOICE INTERFACE
+                AI VOICE &amp; GLOBAL NETWORK
             </div>
 
         </section>
 
         <footer>
 
-            <span>JARVIS OS // V4.0</span>
+            <span>JARVIS OS // V5.0</span>
 
             <span id="clock"></span>
 
@@ -169,7 +192,7 @@
 
     </div>
 
-    <script src="/static/app.js?v=4"></script>
+    <script src="/static/app.js?v=5"></script>
 
 </body>
 </html>
