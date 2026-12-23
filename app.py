@@ -10,8 +10,8 @@ from openai import OpenAI
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
 app = FastAPI(title="JARVIS Personal Assistant")
-app.mount("/Static", StaticFiles(directory=BASE_DIR / "static"), name="static")
-
+app.mount("/Static", StaticFiles(
+app.mount("/static", StaticFiles(directory=BASE_DIR / "Static"), name="static")
 class ChatRequest(BaseModel):
     message: str
 
