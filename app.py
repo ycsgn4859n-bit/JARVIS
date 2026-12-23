@@ -9,9 +9,11 @@ from openai import OpenAI
 
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
+
 app = FastAPI(title="JARVIS Personal Assistant")
-app.mount("/Static", StaticFiles(
+
 app.mount("/static", StaticFiles(directory=BASE_DIR / "Static"), name="static")
+
 class ChatRequest(BaseModel):
     message: str
 
@@ -26,12 +28,22 @@ def health():
 @app.post("/api/chat")
 def chat(req: ChatRequest):
     api_key = os.getenv("OPENAI_API_KEY", "")
+
     if not api_key or api_key == "add_your_key_here":
-        raise HTTPException(status_code=503, detail="Lägg till din API-nyckel i .env-filen först.")
+        raise HTTPException(
+            status_code=503,
+            detail="API-nyckel saknas i Vercel."
+        )
+
     if not req.message.strip():
-        raise HTTPException(status_code=400, detail="Meddelandet är tomt.")
+        raise HTTPException(
+            status_code=400,
+            detail="Meddelandet är tomt."
+        )
+
     try:
         client = OpenAI(api_key=api_key)
+
         response = client.responses.create(
             model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
             instructions=(
@@ -43,6 +55,11 @@ def chat(req: ChatRequest):
             ),
             input=req.message,
         )
+
         return {"reply": response.output_text}
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"AI-tjänsten kunde inte svara: {str(exc)}")
+
+    except Exception:
+        raise HTTPException(
+            status_code=502,
+            detail="AI-tjänsten kunde inte svara."
+        )
