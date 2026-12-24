@@ -112,3 +112,91 @@ async def collect_wav(text, api_key, timeout=40):
         wav.setframerate(24000)
         wav.writeframes(pcm)
     return buffer.getvalue()
+
+
+def direct_dialogue_events(message, now):
+    """Same Marin voice, but answer directly instead of reading a separate model's reply."""
+    return [
+        {"type": "session.update", "session": {
+            "type": "realtime", "output_modalities": ["audio"],
+            "instructions": (
+                "You are JARVIS, Anton's AI assistant, in a private one-to-one conversation. "
+                "Answer the user directly, in natural everyday Swedish unless asked otherwise. "
+                "Speak in one short, natural sentence for a simple question, up to three when needed. "
+                "Use the same understated feminine voice: native standard Swedish, natural word stress, "
+                "relaxed phrasing, varied timing and pitch, no English accent or artificial enthusiasm. "
+                "Be warm, direct and truthful. Do not speak like a narrator or customer-service agent. "
+                "Never pretend to be human or claim actions you did not perform. "
+                "The local date and time in Sweden is " + now + ". "
+                "You may answer ordinary conversation and stable, low-stakes general knowledge directly. "
+                "For anything requiring internet/current facts (except the supplied date and time), "
+                "personal context or memories, reminders, notifications, external actions, purchases, "
+                "medical/legal/financial/safety guidance, detailed research, calculations or coding, "
+                "or if uncertain, call full_assistant before speaking. "
+                "Do not give an approximate or invented answer or announce the handoff. "
+                "Never read URLs aloud."
+            ),
+            "audio": {"output": {"format": {"type": "audio/pcm", "rate": 24000}, "voice": "marin"}},
+            "tools": [{
+                "type": "function",
+                "name": "full_assistant",
+                "description": "Hand the original request to the full JARVIS assistant with web search, personal memory and real tools. Use whenever the direct voice cannot reliably answer on its own.",
+                "parameters": {"type": "object", "properties": {}, "additionalProperties": False}
+            }],
+            "tool_choice": "auto",
+        }},
+        {"type": "conversation.item.create", "item": {
+            "type": "message", "role": "user",
+            "content": [{"type": "input_text", "text": message}],
+        }},
+        {"type": "response.create"},
+    ]
+
+
+async def direct_dialogue_wav(message, api_key, now, timeout=10):
+    """Attempt a direct audio answer; hand off without playing partial audio if needed."""
+    pcm = bytearray()
+    try:
+        async with asyncio.timeout(timeout):
+            async with connect(
+                REALTIME_URL, additional_headers={"Authorization": f"Bearer {api_key}"},
+                open_timeout=5, close_timeout=1, max_size=2**20, compression=None
+            ) as ws:
+                for event in direct_dialogue_events(message, now):
+                    await ws.send(json.dumps(event))
+                while True:
+                    event = json.loads(await ws.recv())
+                    kind = event.get("type")
+                    if kind == "response.output_audio.delta":
+                        chunk = base64.b64decode(event["delta"], validate=True)
+                        if len(pcm) + len(chunk) > 3_900_000:
+                            return None
+                        pcm.extend(chunk)
+                    elif kind == "response.function_call_arguments.done":
+                        # Only one tool is advertised. Fall back using the original request,
+                        # not model-provided commands or arguments.
+                        return None
+                    elif kind == "response.done":
+                        response = event.get("response", {})
+                        if response.get("status") != "completed":
+                            return None
+                        if any(item.get("type") == "function_call" for item in response.get("output", [])):
+                            return None
+                        if not pcm or len(pcm) % 2:
+                            return None
+                        break
+                    elif kind == "error":
+                        return None
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        print("JARVIS DIRECT VOICE FALLBACK:", type(exc).__name__)
+        return None
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(24000)
+        wav.writeframes(pcm)
+    return buffer.getvalue()

@@ -22,7 +22,7 @@ from openai import OpenAI
 from reminders import router as reminders_router, reminder_command
 from morning import morning_command
 from proactive import proactive_command
-from voice_stream import stream_audio, collect_wav
+from voice_stream import stream_audio, collect_wav, direct_dialogue_wav
 
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
@@ -418,7 +418,7 @@ def health():
     return {
         "status": "online",
         "assistant": "JARVIS",
-        "version": "9.2.3",
+        "version": "9.2.4",
         "web_search_configured": True,
         "ai_voice_configured": True,
         "ai_voice": "marin",
@@ -864,6 +864,18 @@ async def speech(req: SpeechRequest):
 
 
 
+def eligible_direct_voice(req: ChatRequest) -> bool:
+    # Conservative route: no personal updates, command context or conversation history.
+    if req.history or req.reminder_token or voice_needs_memory_update(req.message):
+        return False
+
+    text = " ".join(req.message.lower().split())
+    # Route current questions and actual capabilities straight to the full assistant.
+    if re.search(r"\b(?:väder\w*|prognos\w*|nyhet\w*|aktuell\w*|senaste|idag|i dag|imorgon|i morgon|just nu|pris\w*|kostar|omfattar|börs\w*|aktie\w*|resultat\w*|match\w*|öppettid\w*|öppet|stängt|sök\w*|googla|nätet|internet|webb\w*|källa|källor|påminn\w*|notis\w*|morgonrapport\w*|proaktiv\w*|förvarning\w*|kalender\w*|alarm\w*|minne\w*|boka|beställ\w*|köp\w*|medicin\w*|läkemedel\w*|symtom\w*|dos\w*|skatt\w*|lagligt|juridik\w*|diagnos\w*|investera\w*)\b", text):
+        return False
+    return True
+
+
 @app.post("/api/voice-assistant")
 async def voice_assistant(req: ChatRequest):
     """One protected HTTP request for iOS Shortcuts: question in, same Marin WAV out."""
@@ -872,8 +884,23 @@ async def voice_assistant(req: ChatRequest):
 
     # Use the same authorized chat path; there is no separate API key or public bypass.
     start = time.perf_counter()
+    if eligible_direct_voice(req):
+        client = get_client()
+        now = datetime.now(ZoneInfo("Europe/Stockholm")).strftime("%Y-%m-%d %H:%M")
+        audio = await direct_dialogue_wav(req.message, client.api_key, now)
+        if audio:
+            direct_ms = (time.perf_counter() - start) * 1000
+            print(f"JARVIS SHORTCUT TIMING: direct={direct_ms:.0f}ms total={direct_ms:.0f}ms")
+            return Response(content=audio, media_type="audio/wav", headers={
+                "Cache-Control": "no-store",
+                "Content-Disposition": 'inline; filename="jarvis.wav"',
+                "Server-Timing": f"direct;dur={direct_ms:.0f}",
+            })
+        print("JARVIS SHORTCUT: using full assistant fallback")
+
+    chat_start = time.perf_counter()
     result = await run_in_threadpool(chat, req.model_copy(update={"spoken_mode": True}))
-    chat_ms = (time.perf_counter() - start) * 1000
+    chat_ms = (time.perf_counter() - chat_start) * 1000
     reply = result.get("reply") if isinstance(result, dict) else None
     if not isinstance(reply, str) or not reply.strip():
         raise HTTPException(status_code=502, detail="JARVIS gav inget svar.")
