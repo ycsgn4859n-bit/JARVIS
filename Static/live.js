@@ -195,6 +195,15 @@
   window.addEventListener('pagehide', () => dispose(session));
   update('idle');
 
+  // Explicit vocal-shortcut launch only; a normal visit never opens the mic.
+  const launch = new URL(window.location.href);
+  if (launch.searchParams.get('start') === '1') {
+    launch.searchParams.delete('start');
+    // Consume the wake command so a reload does not silently reopen the microphone.
+    try { window.history.replaceState(null, '', launch.pathname + launch.search + launch.hash); } catch {}
+    if (!document.hidden) start();
+  }
+
   // Decorative state-reactive particle sphere; only visuals, no synthetic audio.
   const canvas=$('visual'), ctx=canvas.getContext('2d');
   if (ctx) {
