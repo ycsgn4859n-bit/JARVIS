@@ -1,9 +1,7 @@
 
 import os
 import json
-import base64
-import io
-import wave
+import asyncio
 import re
 
 from pathlib import Path
@@ -22,7 +20,7 @@ from openai import OpenAI
 from reminders import router as reminders_router, reminder_command
 from morning import morning_command
 from proactive import proactive_command
-from voice_stream import stream_audio, speech_events, REALTIME_URL
+from voice_stream import stream_audio, collect_wav
 
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
@@ -417,7 +415,7 @@ def health():
     return {
         "status": "online",
         "assistant": "JARVIS",
-        "version": "9.2",
+        "version": "9.2.1",
         "web_search_configured": True,
         "ai_voice_configured": True,
         "ai_voice": "marin",
@@ -812,93 +810,26 @@ def speech_stream(req: SpeechRequest):
 
 
 @app.post("/api/speech")
-def speech(req: SpeechRequest):
-
-    import websocket
-
+async def speech(req: SpeechRequest):
+    # Shortcuts and the browser fallback need a complete WAV, not NDJSON.
+    # Reuse the same asynchronous upstream voice stream as the normal app.
     client = get_client()
-    ws = None
-    audio_chunks = []
-
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Texten är tom.")
     try:
-
-        ws = websocket.create_connection(
-            REALTIME_URL,
-            header=[
-                f"Authorization: Bearer {client.api_key}"
-            ],
-            timeout=30
-        )
-
-        for event in speech_events(req.text):
-            ws.send(json.dumps(event))
-
-        while True:
-
-            event = json.loads(ws.recv())
-            event_type = event.get("type")
-
-            if event_type == "response.output_audio.delta":
-
-                audio_chunks.append(
-                    base64.b64decode(event["delta"])
-                )
-
-            elif event_type == "response.done":
-
-                if event.get("response", {}).get("status") != "completed":
-
-                    raise RuntimeError(
-                        "Röstgenereringen avbröts."
-                    )
-
-                break
-
-            elif event_type == "error":
-
-                raise RuntimeError(
-                    "Röst-API returnerade ett fel."
-                )
-
-        if not audio_chunks:
-
-            raise RuntimeError(
-                "Inget ljud genererades."
-            )
-
-        buffer = io.BytesIO()
-
-        with wave.open(buffer, "wb") as wav:
-
-            wav.setnchannels(1)
-            wav.setsampwidth(2)
-            wav.setframerate(24000)
-            wav.writeframes(b"".join(audio_chunks))
-
+        audio = await collect_wav(req.text, client.api_key)
         return Response(
-            content=buffer.getvalue(),
+            content=audio,
             media_type="audio/wav",
             headers={
-                "Cache-Control": "no-store"
-            }
+                "Cache-Control": "no-store",
+                "Content-Disposition": 'inline; filename="jarvis.wav"',
+            },
         )
-
-    except Exception:
-
-        raise HTTPException(
-            status_code=502,
-            detail="JARVIS kunde inte generera rösten."
-        )
-
-    finally:
-
-        if ws is not None:
-
-            ws.close()
-
-
-
-
-
-
-
+    except TimeoutError:
+        raise HTTPException(status_code=504, detail="Röstsvaret tog för lång tid. Prova en kortare fråga.")
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Röstsvaret är för långt eller ogiltigt.")
+    except Exception as exc:
+        print("JARVIS WAV ERROR:", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="JARVIS kunde inte generera rösten.")

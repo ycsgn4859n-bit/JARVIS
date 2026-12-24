@@ -1,6 +1,10 @@
 """Stream the Marin Realtime voice without assembling a full WAV."""
 import asyncio
+import base64
+import io
 import json
+import wave
+from contextlib import aclosing
 from websockets.asyncio.client import connect
 
 REALTIME_URL = "wss://api.openai.com/v1/realtime?model=gpt-realtime-2.1-mini"
@@ -76,3 +80,35 @@ async def stream_audio(text, api_key):
         yield frame({"error": "AI-röstströmmen kunde inte slutföras."})
 
 
+
+
+
+async def collect_wav(text, api_key, timeout=40):
+    """Use precisely the same proven streaming voice session for clients that need a file."""
+    pcm = bytearray()
+    completed = False
+    # Stay comfortably below Vercel's buffered-response ceiling.
+    max_pcm_bytes = 3_900_000
+    async with asyncio.timeout(timeout):
+        async with aclosing(stream_audio(text, api_key)) as frames:
+            async for line in frames:
+                event = json.loads(line)
+                if event.get("error"):
+                    raise RuntimeError("Upstream audio error")
+                if event.get("done") is True:
+                    completed = True
+                    break
+                if "audio" in event:
+                    chunk = base64.b64decode(event["audio"], validate=True)
+                    if len(pcm) + len(chunk) > max_pcm_bytes:
+                        raise ValueError("Röstsvaret är för långt för en ljudfil.")
+                    pcm.extend(chunk)
+    if not completed or not pcm or len(pcm) % 2:
+        raise RuntimeError("Incomplete PCM audio")
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(24000)
+        wav.writeframes(pcm)
+    return buffer.getvalue()
