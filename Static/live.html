@@ -7,8 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>JARVIS Live</title>
   <link rel="stylesheet" href="/static/live.css?v=1">
+  <link rel="stylesheet" href="/static/obsidian.css?v=1">
 </head>
-<body data-state="idle">
+<body class="live-page" data-state="idle">
   <main class="shell">
     <header>
       <a class="back" href="/" aria-label="Tillbaka till JARVIS">
@@ -18,7 +19,7 @@
       <div class="connection"><i></i><span id="connection">OFFLINE</span></div>
     </header>
     <section class="stage">
-      <h1>Live</h1>
+      <h1>JARVIS Live</h1>
       <div class="core" aria-hidden="true">
         <div class="halo"></div><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
         <div class="ring ring-one"></div><div class="ring ring-two"></div><div class="ring ring-three"></div>
@@ -46,6 +47,9 @@
   </main>
   <audio id="remote" autoplay playsinline></audio>
   <script src="/static/reminders.js?v=1"></script>
-  <script src="/static/live.js?v=2"></script>
+  <script src="/static/live.js?v=3"></script>
+  <script src="/static/neural-core.js?v=2"></script>
+  <script src="/static/live-visual.js?v=1"></script>
 </body>
 </html>
+
