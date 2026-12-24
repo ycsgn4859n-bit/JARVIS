@@ -18,6 +18,14 @@ class Socket:
     async def recv(self): return json.dumps(next(self.events))
 
 class StreamTests(unittest.IsolatedAsyncioTestCase):
+    def test_swedish_voice_profile(self):
+        session = v.speech_events('God morgon, Anton.')[0]['session']
+        self.assertEqual(session['audio']['output']['voice'], 'marin')
+        self.assertIn('native standard Swedish', session['instructions'])
+        self.assertIn('feminine', session['instructions'])
+        self.assertNotIn('British assistant', session['instructions'])
+        self.assertEqual(session['audio']['output']['format']['rate'], 24000)
+
     async def test_incremental(self):
         sock=Socket([{"type":"response.output_audio.delta","delta":"AAAA"},
                      {"type":"response.output_audio.delta","delta":"AQAB"},
@@ -26,7 +34,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             gen=v.stream_audio('Test','fake')
             self.assertEqual(json.loads(await anext(gen)),{"audio":"AAAA"})
             self.assertFalse(sock.closed)
-            self.assertEqual(sock.sent[0]['session']['audio']['output']['voice'],'cedar')
+            self.assertEqual(sock.sent[0]['session']['audio']['output']['voice'],'marin')
             self.assertEqual(json.loads(await anext(gen)),{"audio":"AQAB"})
             self.assertEqual(json.loads(await anext(gen)),{"done":True})
             with self.assertRaises(StopAsyncIteration): await anext(gen)
@@ -46,3 +54,4 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             await gen.aclose()
             self.assertTrue(sock.closed)
 if __name__=='__main__': unittest.main()
+

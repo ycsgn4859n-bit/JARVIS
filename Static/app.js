@@ -1038,14 +1038,15 @@
             const u = new SpeechSynthesisUtterance(text);
 
             u.lang = 'sv-SE';
-            u.rate = .9;
-            u.pitch = .8;
+            u.rate = .98;
+            u.pitch = 1.0;
 
-            u.voice = window.speechSynthesis
-                .getVoices()
-                .find(v =>
-                    v.lang.toLowerCase().startsWith('sv')
-                ) || null;
+            const svVoices = window.speechSynthesis.getVoices()
+                .filter(v => v.lang.toLowerCase().startsWith('sv'));
+            // On-device fallback only; prefer a known feminine Swedish voice if available.
+            u.voice = svVoices.find(v =>
+                /alva|klara|sara|elsa|hillevi|astrid|female/i.test(v.name || '')
+            ) || svVoices[0] || null;
 
             u.onstart = () => {
                 clearTimeout(fallbackWatchdog);
@@ -1082,7 +1083,7 @@
 
         state('thinking', 'ANSLUTER AI-RÖST');
 
-        // Start playing PCM as the Cedar model produces audio, rather than waiting
+        // Start playing PCM as the Marin voice produces audio, rather than waiting
         // for the completed WAV. The previous endpoint remains for older browsers.
         if (window.JarvisVoiceStream && ac && ac.state !== 'closed' &&
             typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined') {
@@ -1526,6 +1527,7 @@
     }
 
 })();
+
 
 
 
