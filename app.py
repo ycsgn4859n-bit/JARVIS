@@ -2,6 +2,7 @@
 import os
 import json
 import asyncio
+import time
 import re
 
 from pathlib import Path
@@ -417,7 +418,7 @@ def health():
     return {
         "status": "online",
         "assistant": "JARVIS",
-        "version": "9.2.2",
+        "version": "9.2.3",
         "web_search_configured": True,
         "ai_voice_configured": True,
         "ai_voice": "marin",
@@ -429,6 +430,26 @@ def health():
 # ==========================================
 # JARVIS AI CORE
 # ==========================================
+
+def voice_needs_memory_update(message: str) -> bool:
+    """Skip the AI memory-writing pass only for unambiguous small talk or general questions.
+
+    Memory reads, explicit requests and any potentially personal statements still
+    take the normal path. Dictation may omit the final question mark.
+    """
+    text = " ".join(message.lower().split())
+    if re.fullmatch(r"(?:hej(?:\s+(?:jarvis|där))?|hallå(?:\s+jarvis)?|tja(?:\s+jarvis)?|god\s+morgon|god\s+kväll|tack(?:\s+(?:så\s+mycket|jarvis))?|hejdå)[.!?]*", text):
+        return False
+
+    question = text.rstrip("?!.")
+    if len(question) > 160 or re.search(r"[.!?;:\n]", question):
+        return True
+    if not re.match(r"^(?:vad|vem|vilka|vilken|vilket|hur|var|vart|när|varför|kan man|går det att|finns det|kan du förklara|kan du berätta)\s+", question):
+        return True
+    if re.search(r"\b(?:jag|mig|min|mitt|mina|vi|oss|vår|vårt|våra|anton|minne|minnet|minnen|minns|kom\s+ihåg|komma\s+ihåg|ihåg|spara|sparad|sparade|glöm|glömma|radera|uppdatera|notera|kom\s+ihag|remember|forget)\b", question):
+        return True
+    return False
+
 
 @app.post("/api/chat")
 def chat(req: ChatRequest):
@@ -502,15 +523,15 @@ def chat(req: ChatRequest):
             memories = load_memories()
             memory_online = True
 
-            memory_changes = process_memory(
-                client,
-                req.message,
-                memories
-            )
+            if not req.spoken_mode or voice_needs_memory_update(req.message):
+                memory_changes = process_memory(
+                    client,
+                    req.message,
+                    memories
+                )
 
-            if memory_changes:
-
-                memories = load_memories()
+                if memory_changes:
+                    memories = load_memories()
 
         except Exception as e:
 
@@ -707,7 +728,7 @@ def chat(req: ChatRequest):
                 + "\nSPARADE LÅNGTIDSMINNEN:\n"
                 + memory_context(memories)
                 + ("\nDetta svar ska spelas upp direkt i en röstgenväg. "
-                   "Svara med 1–3 naturliga, korta meningar i vanlig text, utan markdown, "
+                   "Ge en kort, naturlig mening på enkla frågor och 2–3 meningar när mer behövs. Använd vanlig text utan markdown, "
                    "länkar som läses upp eller onödiga upprepningar. Behåll viktig sakinformation. "
                    "Ge en kort sammanfattning om frågan är stor och erbjud mer detaljer."
                    if req.spoken_mode else "")
@@ -850,7 +871,9 @@ async def voice_assistant(req: ChatRequest):
         raise HTTPException(status_code=400, detail="Meddelandet är tomt.")
 
     # Use the same authorized chat path; there is no separate API key or public bypass.
+    start = time.perf_counter()
     result = await run_in_threadpool(chat, req.model_copy(update={"spoken_mode": True}))
+    chat_ms = (time.perf_counter() - start) * 1000
     reply = result.get("reply") if isinstance(result, dict) else None
     if not isinstance(reply, str) or not reply.strip():
         raise HTTPException(status_code=502, detail="JARVIS gav inget svar.")
@@ -861,4 +884,9 @@ async def voice_assistant(req: ChatRequest):
         raise HTTPException(status_code=502, detail="JARVIS gav inget uppläsningsbart svar.")
     if len(reply) > 4000:
         reply = reply[:3970].rsplit(" ", 1)[0] + ". Be mig om resten."
-    return await speech(SpeechRequest(text=reply))
+    speech_start = time.perf_counter()
+    response = await speech(SpeechRequest(text=reply))
+    speech_ms = (time.perf_counter() - speech_start) * 1000
+    response.headers["Server-Timing"] = f"chat;dur={chat_ms:.0f}, speech;dur={speech_ms:.0f}"
+    print(f"JARVIS SHORTCUT TIMING: chat={chat_ms:.0f}ms speech={speech_ms:.0f}ms total={(time.perf_counter() - start) * 1000:.0f}ms")
+    return response
