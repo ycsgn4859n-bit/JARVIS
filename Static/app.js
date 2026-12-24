@@ -537,300 +537,139 @@
 
     function initSphere() {
         if (!wrap) return;
-
         const c = document.createElement('canvas');
         const ctx = c.getContext('2d');
-
         if (!ctx) return;
-
+        c.setAttribute('aria-hidden', 'true');
+        c.style.cssText = 'width:100%;height:100%;display:block;pointer-events:none';
         wrap.replaceChildren(c);
-
-        wrap.style.cssText +=
-            ';width:min(88vw,390px);height:min(88vw,390px);background:transparent;overflow:visible;transform:none;filter:none';
-
-        c.style.cssText =
-            'width:100%;height:100%;display:block;pointer-events:none';
-
-        let w = 0;
-        let h = 0;
-        let rot = 0;
-        let last = 0;
-
+        let w = 0, h = 0, rot = 0, last = 0;
+        const mobile = window.innerWidth <= 820;
+        const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+        const count = mobile ? 1450 : 2400;
+        const dots = [];
+        const golden = Math.PI * (3 - Math.sqrt(5));
+        for (let i = 0; i < count; i++) {
+            const y = 1 - 2 * (i+.5) / count;
+            const r = Math.sqrt(1-y*y);
+            const theta = i * golden;
+            const depth = .80 + .20 * Math.random();
+            dots.push([Math.cos(theta)*r*depth,y*depth,Math.sin(theta)*r*depth,.28+Math.random()*.95,Math.random()*6.283,Math.random()]);
+        }
+        const bars = Array.from(document.querySelectorAll('#waveform span'));
         function resize() {
-            const r = wrap.getBoundingClientRect();
-
-            const d = Math.min(
-                devicePixelRatio || 1,
-                2
-            );
-
-            w = r.width;
-            h = r.height;
-
-            c.width = Math.round(w * d);
-            c.height = Math.round(h * d);
-
-            ctx.setTransform(d, 0, 0, d, 0, 0);
+            const rect = wrap.getBoundingClientRect();
+            w = rect.width; h = rect.height;
+            if (!w || !h) return;
+            const d = Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2);
+            c.width = Math.round(w*d); c.height = Math.round(h*d);
+            ctx.setTransform(d,0,0,d,0,0);
         }
-
         resize();
+        window.addEventListener('resize',resize);
+        if ('ResizeObserver' in window) new ResizeObserver(resize).observe(wrap);
 
-        window.addEventListener('resize', resize);
-
-        if (window.ResizeObserver) {
-            new ResizeObserver(resize).observe(wrap);
-        }
-
-        const pts = Array.from({
-            length: 2400
-        }, (_, i) => {
-            const y = 1 - i / 2399 * 2;
-
-            const a =
-                i * Math.PI * (3 - Math.sqrt(5));
-
-            const r = Math.sqrt(1 - y * y);
-
-            const d = .72 + Math.random() * .28;
-
-            return [
-                Math.cos(a) * r * d,
-                y * d,
-                Math.sin(a) * r * d,
-                .4 + Math.random() * 1.3,
-                Math.random() * 6.28,
-                .5 + Math.random() * 2,
-                Math.random()
-            ];
-        });
-
-        const filaments = Array.from({
-            length: 24
-        }, () => [
-            Math.random() * Math.PI,
-            Math.random() * 6.28,
-            .15 + Math.random() * .4,
-            .8 + Math.random() * .22
-        ]);
-
-        const reduced = window.matchMedia(
-            '(prefers-reduced-motion: reduce)'
-        ).matches;
-
-        function draw(ms) {
+        function draw(ts) {
             requestAnimationFrame(draw);
-
-            const dt = Math.min(
-                (ms - (last || ms)) / 1000,
-                .05
-            );
-
-            last = ms;
-
-            if (document.hidden || !w || !h) return;
-
-            const t = reduced ? 0 : ms / 1000;
-
+            if (document.hidden || !w || !h) { last=ts; return; }
+            if (last && ts-last < (reduced ? 180 : mobile ? 27 : 15)) return;
+            const dt = Math.min(.06,(ts-(last||ts))/1000);
+            last = ts;
+            const time = reduced ? 0 : ts/1000;
             const mode = document.body.dataset.state;
-
             const hex = colors[mode] || colors.idle;
-
-            const rgb = [1, 3, 5].map(i =>
-                parseInt(hex.slice(i, i + 2), 16)
-            ).join(',');
-
-            const l = soundLevel();
-
-            const energy = {
-                idle: .05,
-                listening: .16 + Math.sin(t * 5) * .05,
-                thinking: .2,
-                searching: .25,
-                speaking: analyser?.fftSize
-                    ? .08 + l * .65
-                    : .12 + Math.sin(t * 12) * .06,
-                error: .2
-            }[mode] || .05;
-
-            rot += (
-                reduced ? 0 : ({
-                    idle: .18,
-                    listening: .4,
-                    thinking: .85,
-                    searching: 1.3,
-                    speaking: .35 + l,
-                    error: .7
-                }[mode] || .18)
-            ) * dt;
-
-            const radius =
-                Math.min(w, h) * .32 *
-                (1 + energy * .18);
-
-            const co = Math.cos(rot);
-            const si = Math.sin(rot);
-
-            function p(x, y, z) {
-                const a = x * co - z * si;
-                const b = x * si + z * co;
-
-                const v =
-                    y * Math.cos(.22) -
-                    b * Math.sin(.22);
-
-                const depth =
-                    y * Math.sin(.22) +
-                    b * Math.cos(.22);
-
-                const k = 3.8 / (3.8 - depth);
-
-                return [
-                    w / 2 + a * radius * k,
-                    h / 2 + v * radius * k,
-                    depth,
-                    k
-                ];
+            const rgb = [parseInt(hex.slice(1,3),16),parseInt(hex.slice(3,5),16),parseInt(hex.slice(5,7),16)].join(',');
+            const rgba = a => 'rgba('+rgb+','+a+')';
+            const audioLevel = soundLevel();
+            const energy = mode==='speaking' ? (analyser ? .10+audioLevel*.70 : .19+.08*Math.sin(time*8)) : mode==='listening' ? .20 : mode==='thinking' ? .30 : mode==='searching' ? .38 : mode==='error' ? .22 : .055;
+            if (!reduced) rot += dt * (mode==='searching'?1.0:mode==='thinking'?.68:mode==='listening'?.39:mode==='speaking'?.32+audioLevel:.15);
+            const co = Math.cos(rot), si = Math.sin(rot);
+            const tilt = .31, ct = Math.cos(tilt), st = Math.sin(tilt);
+            const cx = w/2, cy=h/2;
+            const radius=Math.min(w,h)*.365*(1+energy*.14);
+            function project(x,y,z) {
+                const rx=x*co-z*si, rz=x*si+z*co;
+                const ry=y*ct-rz*st, dep=y*st+rz*ct;
+                const p=4.2/(4.2-dep);
+                return [cx+rx*radius*p,cy+ry*radius*p,dep,p];
             }
+            ctx.clearRect(0,0,w,h);
+            ctx.globalCompositeOperation='source-over';
+            const ambient=ctx.createRadialGradient(cx,cy,0,cx,cy,radius*1.52);
+            ambient.addColorStop(0,rgba(.12));
+            ambient.addColorStop(.52,rgba(.075));
+            ambient.addColorStop(1,rgba(0));
+            ctx.fillStyle=ambient; ctx.fillRect(0,0,w,h);
+            const volume=ctx.createRadialGradient(cx-radius*.24,cy-radius*.28,0,cx,cy,radius*1.06);
+            volume.addColorStop(0,rgba(.22));
+            volume.addColorStop(.48,rgba(.08));
+            volume.addColorStop(.8,'rgba(2,12,23,.82)');
+            volume.addColorStop(1,rgba(.11));
+            ctx.beginPath();ctx.arc(cx,cy,radius*1.02,0,Math.PI*2);
+            ctx.fillStyle=volume;ctx.fill();
+            ctx.lineWidth=.8;ctx.strokeStyle=rgba(.29);ctx.stroke();
 
-            ctx.clearRect(0, 0, w, h);
-
-            const g = ctx.createRadialGradient(
-                w / 2, h / 2, 0,
-                w / 2, h / 2, radius * 1.6
-            );
-
-            g.addColorStop(
-                0,
-                'rgba(' + rgb + ',.16)'
-            );
-
-            g.addColorStop(
-                .4,
-                'rgba(' + rgb + ',.07)'
-            );
-
-            g.addColorStop(
-                1,
-                'rgba(' + rgb + ',0)'
-            );
-
-            ctx.fillStyle = g;
-            ctx.fillRect(0, 0, w, h);
-
-            ctx.globalCompositeOperation = 'lighter';
-
-            for (const f of filaments) {
+            ctx.globalCompositeOperation='lighter';
+            // Three-dimensional, curved glowing filaments form the neural shell.
+            const bands=mobile?14:20;
+            for(let k=0;k<bands;k++) {
+                const inclination=(k/bands)*Math.PI;
+                const phase=k*golden+time*.12;
+                const long=Math.cos(inclination), lat=Math.sin(inclination);
                 ctx.beginPath();
-
-                for (let j = 0; j <= 65; j++) {
-                    const a =
-                        j / 65 * Math.PI * 1.8;
-
-                    const r = f[3] +
-                        Math.sin(a * 5 + t * 2 + f[1]) *
-                        (.04 + energy * .13);
-
-                    const v = a + f[1] + t * f[2];
-
-                    const q = p(
-                        Math.cos(v) * r,
-                        Math.sin(v) * Math.cos(f[0]) * r,
-                        Math.sin(v) * Math.sin(f[0]) * r
-                    );
-
-                    if (j === 0) {
-                        ctx.moveTo(q[0], q[1]);
-                    } else {
-                        ctx.lineTo(q[0], q[1]);
-                    }
+                for(let j=0;j<=96;j++){
+                    const a=j/96*Math.PI*2;
+                    const wave=1+(Math.sin(a*4+phase+time*.8)*.026+Math.sin(a*7-time*.7+k)*.018)*(1+energy);
+                    const x=Math.cos(a)*wave;
+                    const y=Math.sin(a)*long*wave;
+                    const z=Math.sin(a)*lat*wave;
+                    const p=project(x*Math.cos(phase)-z*Math.sin(phase),y,x*Math.sin(phase)+z*Math.cos(phase));
+                    if(j===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);
                 }
-
-                ctx.strokeStyle =
-                    'rgba(' + rgb + ',' +
-                    (.045 + energy * .16) + ')';
-
-                ctx.lineWidth = .65;
-                ctx.stroke();
+                ctx.strokeStyle=rgba(.065+energy*.13+(k%5===0?.12:0));
+                ctx.lineWidth=k%5===0?1.15:.55;ctx.stroke();
             }
-
-            for (const a of pts) {
-                const f = 1 + Math.sin(
-                    a[4] + t * a[5] + a[1] * 8
-                ) * (.025 + energy * .13);
-
-                const q = p(
-                    a[0] * f,
-                    a[1] * f,
-                    a[2] * f
-                );
-
-                const dep = Math.max(
-                    0,
-                    Math.min(1, (q[2] + 1.2) / 2.4)
-                );
-
-                const alpha =
-                    (.1 + dep * .7) *
-                    (.75 + Math.sin(t * 3 + a[4]) * .25);
-
-                const size =
-                    a[3] * q[3] *
-                    (1 + energy * .6);
-
-                ctx.fillStyle =
-                    'rgba(' + rgb + ',' + alpha + ')';
-
+            // Fine latitude mesh reinforces the shape without obscuring depth.
+            for(let k=1;k<11;k++){
+                const y=Math.cos(k*Math.PI/12), r=Math.sqrt(1-y*y);
                 ctx.beginPath();
-
-                ctx.arc(
-                    q[0], q[1], size,
-                    0, Math.PI * 2
-                );
-
-                ctx.fill();
-
-                if (a[6] > .97 && dep > .6) {
-                    ctx.fillStyle =
-                        'rgba(230,250,255,' +
-                        alpha * .8 + ')';
-
-                    ctx.beginPath();
-
-                    ctx.arc(
-                        q[0], q[1], size * .5,
-                        0, Math.PI * 2
-                    );
-
-                    ctx.fill();
+                for(let j=0;j<=72;j++){
+                    const a=j/72*Math.PI*2;
+                    const p=project(Math.cos(a)*r,y,Math.sin(a)*r);
+                    if(j===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);
+                }
+                ctx.strokeStyle=rgba(.085);ctx.lineWidth=.5;ctx.stroke();
+            }
+            // Render the structure from dim, distant nodes to brilliant foreground nodes.
+            for(const dot of dots){
+                const pulse=1+Math.sin(dot[4]+time*1.7+dot[1]*9)*(.018+energy*.10);
+                const p=project(dot[0]*pulse,dot[1]*pulse,dot[2]*pulse);
+                const depth=Math.max(0,Math.min(1,(p[2]+1.12)/2.24));
+                const alpha=(.10+depth*.59)*(.78+.22*Math.sin(dot[4]+time*2));
+                const size=dot[3]*p[3]*(1+energy*.36);
+                ctx.fillStyle=rgba(alpha);ctx.beginPath();ctx.arc(p[0],p[1],size,0,Math.PI*2);ctx.fill();
+                if(dot[5]>.975 && depth>.55){
+                    ctx.fillStyle='rgba(225,252,255,.72)';ctx.beginPath();ctx.arc(p[0],p[1],size*.47,0,Math.PI*2);ctx.fill();
                 }
             }
-
-            ctx.globalCompositeOperation = 'source-over';
-
-            document.querySelectorAll(
-                '#waveform span'
-            ).forEach((bar, i) => {
-                if (
-                    mode === 'speaking' &&
-                    analyser &&
-                    samples
-                ) {
-                    bar.style.animation = 'none';
-
-                    bar.style.height =
-                        (3 +
-                            (samples[
-                                Math.floor(i / 40 * 48)
-                            ] || 0) / 255 * 30
-                        ) + 'px';
-
-                } else {
-                    bar.style.removeProperty('animation');
-                    bar.style.removeProperty('height');
+            // Luminous heart, softly diffused into the surrounding shell.
+            const core=ctx.createRadialGradient(cx,cy,0,cx,cy,radius*.48);
+            core.addColorStop(0,'rgba(220,250,255,'+(.34+energy*.29)+')');
+            core.addColorStop(.12,rgba(.30+energy*.19));
+            core.addColorStop(.45,rgba(.11));
+            core.addColorStop(1,rgba(0));
+            ctx.fillStyle=core;ctx.beginPath();ctx.arc(cx,cy,radius*.48,0,Math.PI*2);ctx.fill();
+            ctx.globalCompositeOperation='source-over';
+            for(let i=0;i<bars.length;i++){
+                const bar=bars[i];
+                if(mode==='speaking' && analyser && samples){
+                    bar.style.animation='none';
+                    bar.style.height=(3+(samples[Math.floor(i/Math.max(1,bars.length-1)*47)]||0)/255*27)+'px';
+                }else if(bar.style.height){
+                    bar.style.removeProperty('animation');bar.style.removeProperty('height');
                 }
-            });
+            }
         }
-
         requestAnimationFrame(draw);
     }
 
@@ -1660,5 +1499,6 @@
     }
 
 })();
+
 
 

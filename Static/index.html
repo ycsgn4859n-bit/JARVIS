@@ -1,413 +1,123 @@
-
 <!DOCTYPE html>
 <html lang="sv">
 <head>
     <meta charset="UTF-8">
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-
-    <meta name="theme-color" content="#02070c">
-
-    <meta name="apple-mobile-web-app-capable"
-          content="yes">
-
-    <title>J.A.R.V.I.S. OS 7.4</title>
-
-    <link rel="stylesheet" href="/static/style.css?v=11">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#03070b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>J.A.R.V.I.S. OS 8.0</title>
+    <link rel="stylesheet" href="/static/style.css?v=12">
     <link rel="manifest" href="/manifest.webmanifest">
-    <style>
-      #reminders-panel { margin: 12px auto 0; max-width: 360px; }
-      #reminders-panel button { display: inline-flex; min-height: 44px; padding: 8px 14px; align-items: center; justify-content: center; border: 1px solid #54ddff55; border-radius: 22px; background: #071a26; color: var(--cyan); font-size: 11px; letter-spacing: .08em; }
-      #reminders-panel [hidden] { display: none !important; }
-      #reminders-settings { margin-top: 12px; padding: 12px; background: #06121d; border: 1px solid #54ddff33; border-radius: 8px; }
-      #reminders-code { display: block; width: 100%; margin: 8px 0; }
-      #reminders-status { font-size: 12px; color: #a7c7d7; line-height: 1.5; margin: 8px 0; }
-    </style>
 </head>
-
 <body data-state="idle">
+    <div class="background-grid" aria-hidden="true"></div>
+    <div class="background-glow" aria-hidden="true"></div>
+    <div class="ambient-orbit" aria-hidden="true"></div>
 
-    <div class="background-grid"></div>
-    <div class="background-glow"></div>
-    <div class="scanlines"></div>
-    <div class="particles" id="particles"></div>
-
-    <!-- SYSTEMUPPSTART -->
-
-    <div class="boot-screen" id="boot-screen">
-
-        <div class="boot-logo">
-            J.A.R.V.I.S.
-        </div>
-
-        <div class="boot-subtitle">
-            STARK INDUSTRIES
-        </div>
-
-        <div class="boot-progress">
-            <div class="boot-progress-fill"></div>
-        </div>
-
-        <div class="boot-text" id="boot-text">
-            INITIALIZING SYSTEM
-        </div>
-
+    <div class="boot-screen" id="boot-screen" aria-hidden="true" hidden>
+        <div class="boot-mark"><i></i><i></i></div>
+        <div class="boot-logo">J.A.R.V.I.S.</div>
+        <div class="boot-progress"><div class="boot-progress-fill"></div></div>
     </div>
 
     <div class="shell">
-
-        <!-- SYSTEMHEADER -->
-
-        <header>
-
+        <header class="topbar">
             <div class="brand">
-
-                <span class="brand-dot"></span>
-
-                <div>
-
-                    <b>STARK INDUSTRIES</b>
-
-                    <small>
-                        ADVANCED INTELLIGENCE DIVISION
-                    </small>
-
+                <div class="brand-mark" aria-hidden="true"><i></i></div>
+                <div class="brand-text">
+                    <b>J.A.R.V.I.S.</b>
+                    <small>PERSONLIG AI</small>
                 </div>
-
             </div>
-
-            <div class="status">
-
-                <i></i>
-
-                SYSTEM ONLINE
-
+            <div class="header-clock">
+                <strong id="clock">00:00:00</strong>
+                <span id="local-date"></span>
             </div>
-
+            <div class="header-actions">
+                <div class="status" id="health-status" data-online="checking" role="status"><i></i><span id="health-label">Ansluter</span></div>
+                <div id="reminders-panel">
+                    <button id="reminders-toggle" type="button" aria-expanded="false" aria-controls="reminders-settings">NOTISER</button>
+                    <div id="reminders-settings" hidden>
+                        <h2>Notiser</h2>
+                        <p id="reminders-status" role="status">Aktivera notiser på denna enhet.</p>
+                        <label for="reminders-code" class="sr-only">Privat aktiveringskod</label>
+                        <input type="password" id="reminders-code" autocomplete="off" placeholder="Aktiveringskod">
+                        <button id="reminders-connect" type="button">Anslut</button>
+                        <button id="reminders-enable" type="button" hidden>Tillåt notiser</button>
+                        <button id="reminders-disable" type="button" hidden>Stäng av notiser</button>
+                    </div>
+                </div>
+            </div>
         </header>
 
-        <!-- SYSTEMINFORMATION -->
-
-        <div class="top-panel">
-
-            <div class="panel-item">
-
-                <small>INTERFACE</small>
-
-                <strong>MARK VII</strong>
-
-            </div>
-
-            <div class="panel-item">
-
-                <small>OPERATOR</small>
-
-                <strong>ANTON</strong>
-
-            </div>
-
-            <div class="panel-item">
-
-                <small>LOCAL TIME</small>
-
-                <strong id="clock">00:00:00</strong>
-
-            </div>
-
-        </div>
-
-        <!-- NEURAL PARTICLE ENGINE -->
-
-        <main class="hero">
-
-            <div class="eyebrow">
-                NEURAL INTELLIGENCE INTERFACE
-            </div>
-
-            <div class="core-stage">
-
-                <div class="core-coordinate coordinate-left">
-
-                    <span>SYS.06</span>
-                    <span>NEURAL CORE</span>
-                    <span>STARK TECH</span>
-
+        <main class="workspace">
+            <section class="hero" aria-label="JARVIS röstkärna">
+                <div class="core-heading">
+                    <span class="core-kicker"><i></i> NEURAL CORE</span>
+                    <span class="core-mode" id="mode-label">VILOLÄGE</span>
                 </div>
-
-                <div class="core-coordinate coordinate-right">
-
-                    <span>MARK VII</span>
-                    <span>AI INTERFACE</span>
-                    <span>ACTIVE</span>
-
+                <div class="core-stage">
+                    <div class="core-halo" aria-hidden="true"></div>
+                    <div class="outer-track" aria-hidden="true"></div>
+                    <div class="outer-ticks" aria-hidden="true"></div>
+                    <div class="orbit-ellipse orbit-one" aria-hidden="true"></div>
+                    <div class="orbit-ellipse orbit-two" aria-hidden="true"></div>
+                    <div class="orb-wrap" role="button" tabindex="0" aria-label="Spela upp JARVIS röst om den blockerats" onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }"></div>
+                    <div class="core-corner corner-tl" aria-hidden="true"></div>
+                    <div class="core-corner corner-br" aria-hidden="true"></div>
                 </div>
-
-                <div class="orb-wrap"
-                     role="button"
-                     tabindex="0"
-                     aria-label="Spela upp JARVIS röst"
-                     onkeydown="if(event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">
+                <div class="core-caption">
+                    <h1>JARVIS</h1>
+                    <div class="statusline" id="statusline" aria-live="polite">INVÄNTAR INSTRUKTION</div>
+                    <div class="waveform" id="waveform" aria-hidden="true"></div>
                 </div>
-
-            </div>
-
-            <h1>J.A.R.V.I.S.</h1>
-
-            <p class="sub">
-                JUST A RATHER VERY INTELLIGENT SYSTEM
-            </p>
-
-            <div class="statusline"
-                 id="statusline"
-                 aria-live="polite">
-
-                INVÄNTAR INSTRUKTION
-
-            </div>
-
-            <div class="waveform"
-                 id="waveform"
-                 aria-hidden="true">
-            </div>
-
-            <!-- SYSTEMINDIKATORER -->
-
-            <div class="system-data">
-
-                <span>
-
-                    <i class="indicator"></i>
-
-                    AI CORE
-
-                </span>
-
-                <span>
-
-                    <i class="indicator"></i>
-
-                    MEMORY
-
-                </span>
-
-                <span>
-
-                    <i class="indicator"></i>
-
-                    VOICE
-
-                </span>
-
-                <span class="network">
-
-                    <i class="indicator"></i>
-
-                    GLOBAL NETWORK
-
-                </span>
-
-            </div>
-
-            <div class="voice-hint">
-                TOUCH CORE TO RESUME AUDIO
-            </div>
-
-            <div id="reminders-panel">
-                <button type="button" id="reminders-toggle" aria-expanded="false" aria-controls="reminders-settings">NOTISER</button>
-                <div id="reminders-settings" hidden>
-                    <p id="reminders-status" role="status">Aktivera notiser på denna enhet.</p>
-                    <input type="password" id="reminders-code" autocomplete="off" placeholder="Aktiveringskod" aria-label="Privat aktiveringskod">
-                    <button id="reminders-connect" type="button">Anslut</button>
-                    <button id="reminders-enable" type="button" hidden>Tillåt notiser</button>
-                    <button id="reminders-disable" type="button" hidden>Stäng av notiser</button>
+                <div class="voice-hint">Röststyrning</div>
+                <div class="core-foot">
+                    <span><i></i> <span id="voice-state">RÖST VÄNTAR</span></span>
+                    <span>OS 8.0</span>
                 </div>
-            </div>
+            </section>
 
+            <section class="console" aria-label="Konversation">
+                <div class="conversation-heading">
+                    <div>
+                        <h2>Konversation</h2>
+                        <p id="conversation-count">Ingen konversation ännu</p>
+                    </div>
+                    <button class="latest-btn" type="button" id="jump-latest" title="Gå till senaste meddelandet" aria-label="Gå till senaste meddelandet">
+                        <span>Senaste</span>
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v13m-5-5 5 5 5-5"/></svg>
+                    </button>
+                </div>
+                <div class="conversation-area" id="conversation-area" data-has-messages="false">
+                    <div class="messages" id="messages" role="log" aria-live="polite"></div>
+                    <div class="empty-state" id="empty-state">
+                        <div class="welcome-mark" aria-hidden="true"><i></i></div>
+                        <h2>Vad kan jag göra<br>för dig, sir?</h2>
+                        <div class="quick-actions" aria-label="Snabbkommandon">
+                            <button type="button" data-command="Visa morgonrapporten">Morgonrapport <span aria-hidden="true">↗</span></button>
+                            <button type="button" data-command="Visa mina påminnelser">Påminnelser <span aria-hidden="true">↗</span></button>
+                            <button type="button" data-command="Proaktivt läge status">Proaktivt läge <span aria-hidden="true">↗</span></button>
+                        </div>
+                    </div>
+                </div>
+                <form id="chat-form" autocomplete="off">
+                    <div class="composer">
+                        <input id="prompt" type="text" autocomplete="off" placeholder="Ange instruktion, sir…" aria-label="Meddelande till JARVIS">
+                        <button type="button" class="mic" id="mic" aria-label="Aktivera mikrofon">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg>
+                        </button>
+                        <button type="submit" class="send" aria-label="Skicka meddelande">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+                        </button>
+                    </div>
+                </form>
+            </section>
         </main>
-
-        <!-- SÖMLÖS KONVERSATION -->
-
-        <section class="console">
-
-            <div class="messages"
-                 id="messages"
-                 role="log"
-                 aria-live="polite">
-            </div>
-
-            <!-- SKRIVFÄLT -->
-
-            <form id="chat-form">
-
-                <input
-                    id="prompt"
-                    type="text"
-                    autocomplete="off"
-                    placeholder="Ange instruktion, sir..."
-                    aria-label="Meddelande till JARVIS">
-
-                <!-- MIKROFON -->
-
-                <button
-                    type="button"
-                    class="mic"
-                    id="mic"
-                    aria-label="Aktivera mikrofon">
-
-                    <svg width="22"
-                         height="22"
-                         viewBox="0 0 24 24"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="1.5"
-                         stroke-linecap="round">
-
-                        <rect x="9"
-                              y="2"
-                              width="6"
-                              height="13"
-                              rx="3"/>
-
-                        <path d="M5 10v2a7 7 0 0 0 14 0v-2"/>
-
-                        <path d="M12 19v3M8 22h8"/>
-
-                    </svg>
-
-                </button>
-
-                <!-- SKICKA -->
-
-                <button
-                    type="submit"
-                    class="send"
-                    aria-label="Skicka meddelande">
-
-                    <svg width="20"
-                         height="20"
-                         viewBox="0 0 24 24"
-                         fill="none"
-                         stroke="currentColor"
-                         stroke-width="1.5"
-                         stroke-linecap="round"
-                         stroke-linejoin="round">
-
-                        <path d="m22 2-7 20-4-9-9-4Z"/>
-
-                        <path d="M22 2 11 13"/>
-
-                    </svg>
-
-                </button>
-
-            </form>
-
-        </section>
-
-        <footer>
-
-            <span>JARVIS OS // V7.4</span>
-
-            <span>STARK EDITION</span>
-
-        </footer>
-
     </div>
-
-    <!-- ISOLERADE SYSTEMANIMATIONER -->
-
-    <script>
-
-        (function () {
-
-            const bootScreen =
-                document.getElementById('boot-screen');
-
-            const bootStatus =
-                document.getElementById('boot-text');
-
-            setTimeout(() => {
-
-                bootStatus.textContent =
-                    'LOADING NEURAL INTERFACE';
-
-            }, 500);
-
-            setTimeout(() => {
-
-                bootStatus.textContent =
-                    'INTERFACE READY';
-
-            }, 1100);
-
-            setTimeout(() => {
-
-                bootScreen.classList.add('boot-hidden');
-
-                bootScreen.hidden = true;
-
-            }, 1800);
-
-            /* LJUDVÅGOR */
-
-            const waveformContainer =
-                document.getElementById('waveform');
-
-            for (let i = 0; i < 41; i++) {
-
-                const waveBar =
-                    document.createElement('span');
-
-                waveBar.style.setProperty('--i', i);
-
-                waveBar.style.setProperty(
-                    '--height',
-                    (8 + Math.random() * 32) + 'px'
-                );
-
-                waveformContainer.appendChild(waveBar);
-            }
-
-            /* BAKGRUNDSPARTIKLAR */
-
-            const backgroundParticles =
-                document.getElementById('particles');
-
-            for (let i = 0; i < 35; i++) {
-
-                const backgroundParticle =
-                    document.createElement('span');
-
-                backgroundParticle.style.left =
-                    Math.random() * 100 + '%';
-
-                backgroundParticle.style.top =
-                    Math.random() * 100 + '%';
-
-                backgroundParticle.style.animationDelay =
-                    Math.random() * 10 + 's';
-
-                backgroundParticle.style.animationDuration =
-                    (5 + Math.random() * 15) + 's';
-
-                backgroundParticles.appendChild(
-                    backgroundParticle
-                );
-            }
-
-        })();
-
-    </script>
-
-    <!-- JARVIS SYSTEM ENGINE -->
-
     <script src="/static/reminders.js?v=1"></script>
     <script src="/static/voice-stream.js?v=1"></script>
-    <script src="/static/app.js?v=13"></script>
-
+    <script src="/static/interface.js?v=1"></script>
+    <script src="/static/app.js?v=14"></script>
 </body>
 </html>
-
-
-
