@@ -20,11 +20,17 @@
     let history = [];
     let busy = false;
     let wakeOn = false;
+    let liveOn = false;
+    let liveEpoch = 0;
+    let liveDeadline = 0;
+    const LIVE_IDLE_MS = 60000;
     let session = null;
     let restart = null;
 
     let voiceBusy = false;
     let voiceId = 0;
+    let voiceWatchdog = null;
+    let fallbackWatchdog = null;
     let controller = null;
     let audio = null;
     let audioURL = null;
@@ -58,27 +64,32 @@
     /* HEJ JARVIS */
 
     const toggle = document.createElement('button');
-
-    toggle.type = 'button';
-
-    toggle.style.cssText =
-        'display:block;margin:10px auto 0;padding:0 15px;min-height:44px;border:1px solid #54ddff55;border-radius:22px;background:#071a26;color:var(--cyan);font-size:11px;letter-spacing:1px;cursor:pointer';
-
-    toggle.disabled = !SR;
-
-    ($('.voice-hint') || status).after(toggle);
+    const liveToggle = document.createElement('button');
+    const voiceControls = document.createElement('div');
+    voiceControls.className = 'voice-controls';
+    voiceControls.setAttribute('role', 'group');
+    voiceControls.setAttribute('aria-label', 'Röstlägen');
+    for (const button of [toggle, liveToggle]) {
+        button.type = 'button';
+        button.disabled = !SR;
+        button.className = 'voice-mode';
+        voiceControls.append(button);
+    }
+    ($('.voice-hint') || status).after(voiceControls);
 
     function updateToggle() {
         toggle.textContent = !SR
             ? 'RÖSTAKTIVERING STÖDS INTE'
-            : wakeOn
-                ? 'HEJ JARVIS • PÅ'
-                : 'HEJ JARVIS • AV';
-
-        toggle.setAttribute(
-            'aria-pressed',
-            String(wakeOn)
-        );
+            : wakeOn ? 'HEJ JARVIS • PÅ' : 'HEJ JARVIS • AV';
+        liveToggle.textContent = !SR ? 'SAMTALSLÄGE STÖDS INTE'
+            : liveOn ? 'AVSLUTA SAMTAL' : 'STARTA SAMTAL';
+        toggle.setAttribute('aria-pressed', String(wakeOn));
+        liveToggle.setAttribute('aria-pressed', String(liveOn));
+        liveToggle.title = liveOn
+            ? 'Avsluta lyssning och ljud'
+            : 'Prata vidare automatiskt efter varje svar';
+        mic.setAttribute('aria-label', liveOn ? 'Avsluta samtal' : 'Aktivera mikrofon');
+        document.body.dataset.live = String(liveOn);
     }
 
     updateToggle();
@@ -99,35 +110,47 @@
         } catch (_) {}
     }
 
+    function endLive(message = 'SAMTALET AVSLUTAT') {
+        liveOn = false;
+        liveEpoch++;
+        liveDeadline = 0;
+        cancelMic();
+        stopVoice();
+        updateToggle();
+        if (!document.hidden) state('idle', message);
+    }
+
     function standby() {
-        state(
-            'idle',
-            wakeOn
-                ? 'VÄNTAR PÅ HEJ JARVIS'
-                : 'INVÄNTAR INSTRUKTION'
-        );
+        if (document.hidden || busy || voiceBusy || session) return;
 
-        if (
-            wakeOn &&
-            !document.hidden &&
-            !busy &&
-            !voiceBusy &&
-            !session
-        ) {
-            clearTimeout(restart);
+        if (liveOn && Date.now() >= liveDeadline) {
+            endLive('SAMTALET AVSLUTAT • INAKTIVITET');
+            return;
+        }
 
+        state('idle', liveOn
+            ? 'SAMTALSLÄGE • VÄNTAR PÅ MIKROFON'
+            : wakeOn ? 'VÄNTAR PÅ HEJ JARVIS' : 'INVÄNTAR INSTRUKTION');
+
+        clearTimeout(restart);
+        restart = null;
+        if (liveOn || wakeOn) {
             restart = setTimeout(() => {
                 restart = null;
-
-                if (wakeOn) startMic('wake');
-            }, 500);
+                if (liveOn) startMic('live');
+                else if (wakeOn) startMic('wake');
+            }, 550);
         }
     }
 
     function disableWake(message) {
+        const wasLive = liveOn;
         wakeOn = false;
-
+        liveOn = false;
+        liveEpoch++;
+        liveDeadline = 0;
         cancelMic();
+        if (wasLive) stopVoice();
         updateToggle();
 
         if (message) {
@@ -135,6 +158,40 @@
         } else if (!busy && !voiceBusy) {
             standby();
         }
+    }
+
+    function enableLive() {
+        if (!SR || document.hidden || busy || liveOn) return;
+        unlockAudio();
+        const hadSession = !!session;
+        cancelMic();
+        stopVoice();
+        wakeOn = false;
+        liveOn = true;
+        liveEpoch++;
+        liveDeadline = Date.now() + LIVE_IDLE_MS;
+        updateToggle();
+        if (hadSession) standby();
+        else startMic('live');
+    }
+
+    // Exact local control phrases are handled here, not by the model.
+    function voiceControl(raw) {
+        const text = raw.toLocaleLowerCase('sv-SE')
+            .trim().replace(/[.!?]+$/, '')
+            .replace(/^(?:hej[ ,]+)?(?:jarvis|järvis|javis)[ ,:]+/, '')
+            .replace(/\s+/g,' ').trim();
+        if (/^(?:starta|aktivera|börja|sätt på) (?:ett )?(?:samtal(?:et|släge|släget)?|live[- ]?samtal)$/.test(text)) {
+            if (!SR) state('error', 'SAMTALSLÄGE STÖDS INTE');
+            else if (!liveOn) enableLive();
+            else standby();
+            return true;
+        }
+        if (/^(?:(?:avsluta|stoppa|stäng av) (?:samtal(?:et|släge|släget)?|live[- ]?samtal)|sluta lyssna|tack det räcker)$/.test(text) && liveOn) {
+            endLive();
+            return true;
+        }
+        return false;
     }
 
     function startMic(mode) {
@@ -147,6 +204,13 @@
         ) return;
 
         if (mode === 'wake' && !wakeOn) return;
+        if (mode === 'live') {
+            if (!liveOn) return;
+            if (Date.now() >= liveDeadline) {
+                endLive('SAMTALET AVSLUTAT • INAKTIVITET');
+                return;
+            }
+        }
 
         clearTimeout(restart);
         restart = null;
@@ -174,7 +238,7 @@
                 mode === 'wake' ? 'idle' : 'listening',
                 mode === 'wake'
                     ? 'LYSSNAR EFTER HEJ JARVIS'
-                    : 'LYSSNAR PÅ INSTRUKTION…'
+                    : mode === 'live' ? 'SAMTALSLÄGE • LYSSNAR…' : 'LYSSNAR PÅ INSTRUKTION…'
             );
         };
 
@@ -282,7 +346,7 @@
                     cancelMic();
                     standby();
                 }
-            }, mode === 'wake' ? 20000 : 15000);
+            }, mode === 'live' ? Math.min(25000, Math.max(100, liveDeadline - Date.now())) : mode === 'wake' ? 20000 : 15000);
 
             state(
                 mode === 'wake' ? 'idle' : 'listening',
@@ -304,7 +368,14 @@
             return;
         }
 
-        if (!SR || busy || voiceBusy) return;
+        if (!SR || busy) return;
+
+        const hadSession = !!session;
+        if (liveOn) {
+            endLive();
+        } else if (voiceBusy) {
+            return;
+        }
 
         unlockAudio();
 
@@ -313,12 +384,22 @@
         wakeOn = true;
 
         updateToggle();
-        startMic('wake');
+        if (hadSession) standby();
+        else startMic('wake');
+    });
+
+    liveToggle.addEventListener('click', () => {
+        if (liveOn) endLive();
+        else enableLive();
     });
 
     mic.disabled = !SR;
 
     mic.addEventListener('click', () => {
+        if (liveOn) {
+            endLive();
+            return;
+        }
         if (busy || !SR) return;
 
         unlockAudio();
@@ -352,8 +433,7 @@
     );
 
     window.addEventListener('pagehide', () => {
-        wakeOn = false;
-        cancelMic();
+        disableWake();
     });
 
     /* AUTOMATISK LJUDMOTOR */
@@ -956,6 +1036,10 @@
     function stopVoice() {
         voiceId++;
         voiceBusy = false;
+        clearTimeout(voiceWatchdog);
+        clearTimeout(fallbackWatchdog);
+        voiceWatchdog = null;
+        fallbackWatchdog = null;
 
         if (controller) {
             controller.abort();
@@ -1027,6 +1111,13 @@
 
         const id = voiceId;
 
+        // Don't leave a failed playback/session permanently waiting with the mic off.
+        if (liveOn) voiceWatchdog = setTimeout(() => {
+            if (id === voiceId && liveOn) {
+                endLive('SAMTALET AVSLUTAT • RÖSTEN SVARADE INTE');
+            }
+        }, 120000);
+
         const text = raw
             .replace(
                 /\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,
@@ -1041,6 +1132,7 @@
             if (id !== voiceId) return;
 
             stopVoice();
+            if (liveOn) liveDeadline = Date.now() + LIVE_IDLE_MS;
             done();
         }
 
@@ -1084,6 +1176,8 @@
                 ) || null;
 
             u.onstart = () => {
+                clearTimeout(fallbackWatchdog);
+                fallbackWatchdog = null;
                 if (id === voiceId) {
                     state(
                         'speaking',
@@ -1093,7 +1187,14 @@
             };
 
             u.onend = finish;
-            u.onerror = finish;
+            u.onerror = () => {
+                if (id !== voiceId) return;
+                if (liveOn) endLive('SAMTALET AVSLUTAT • RÖSTFEL');
+                else finish();
+            };
+            if (liveOn) fallbackWatchdog = setTimeout(() => {
+                if (id === voiceId && liveOn) endLive('SAMTALET AVSLUTAT • LJUD BLOCKERAT');
+            }, 8000);
 
             try {
                 window.speechSynthesis.speak(u);
@@ -1258,6 +1359,12 @@
                 if (id !== voiceId) return;
 
                 if (e.name === 'NotAllowedError') {
+
+                    if (liveOn) {
+                        fallback();
+                        return;
+                    }
+
                     state(
                         'idle',
                         'LJUDET BLOCKERAT – TRYCK PÅ KÄRNAN'
@@ -1311,7 +1418,16 @@
     async function send(raw) {
         const text = raw.trim();
 
-        if (!text || busy) return;
+        if (!text) return;
+        if (voiceControl(text)) {
+            prompt.value = '';
+            return;
+        }
+        if (busy) return;
+
+        const wasLive = liveOn;
+        const turnEpoch = liveEpoch;
+        if (liveOn) liveDeadline = Date.now() + LIVE_IDLE_MS;
 
         cancelMic();
         stopVoice();
@@ -1429,7 +1545,12 @@
 
             busy = false;
 
-            speak(entry.content);
+            // Ending a live call suppresses late audio and never reopens its mic.
+            if (wasLive && (!liveOn || turnEpoch !== liveEpoch)) {
+                if (!document.hidden) state('idle', 'SAMTALET AVSLUTAT');
+            } else {
+                speak(entry.content);
+            }
 
         } catch (e) {
             pending.textContent = e.message;
@@ -1473,3 +1594,4 @@
     }
 
 })();
+

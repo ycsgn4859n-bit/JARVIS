@@ -861,3 +861,39 @@ body[data-state="listening"] .mic {
         transition: none !important;
     }
 }
+
+
+
+/* Hands-free conversation: explicit on/off, never auto-starts. */
+.voice-controls {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin: 12px auto 0;
+}
+.voice-mode {
+    padding: 0 15px;
+    min-height: 44px;
+    border: 1px solid #54ddff55;
+    border-radius: 22px;
+    background: #071a26;
+    color: #a7eaff;
+    font: 600 11px system-ui, sans-serif;
+    letter-spacing: .07em;
+    cursor: pointer;
+}
+.voice-mode[aria-pressed="true"] {
+    border-color: #46ffad;
+    color: #46ffad;
+    background: #46ffad12;
+    box-shadow: 0 0 13px #46ffad33;
+}
+body[data-live="true"] .voice-mode[aria-pressed="true"] {
+    border-color: #ff7777;
+    color: #ff9a9a;
+    background: #ff454515;
+    box-shadow: none;
+}
+.voice-mode:focus-visible { outline: 2px solid #a7eaff; outline-offset: 3px; }
+.voice-mode:disabled { opacity: .48; cursor: default; }

@@ -416,7 +416,7 @@ def health():
     return {
         "status": "online",
         "assistant": "JARVIS",
-        "version": "7.2",
+        "version": "7.3",
         "web_search_configured": True,
         "ai_voice_configured": True,
         "memory_configured": memory_configured(),
@@ -919,4 +919,5 @@ def speech(req: SpeechRequest):
         if ws is not None:
 
             ws.close()
+
 
