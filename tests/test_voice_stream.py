@@ -22,6 +22,9 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         session = v.speech_events('God morgon, Anton.')[0]['session']
         self.assertEqual(session['audio']['output']['voice'], 'marin')
         self.assertIn('native standard Swedish', session['instructions'])
+        self.assertIn('spontaneous reply', session['instructions'])
+        self.assertIn('ordinary conversation', session['instructions'])
+        self.assertIn('Your exact line of dialogue', v.speech_events('Hej!')[1]['item']['content'][0]['text'])
         self.assertIn('feminine', session['instructions'])
         self.assertNotIn('British assistant', session['instructions'])
         self.assertEqual(session['audio']['output']['format']['rate'], 24000)
@@ -54,4 +57,5 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             await gen.aclose()
             self.assertTrue(sock.closed)
 if __name__=='__main__': unittest.main()
+
 
