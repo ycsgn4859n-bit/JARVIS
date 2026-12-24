@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from openai import OpenAI
 from reminders import router as reminders_router, reminder_command
@@ -44,6 +45,7 @@ class ChatRequest(BaseModel):
     message: str
     history: list[Message] = Field(default_factory=list)
     reminder_token: str = Field(default="", max_length=128)
+    spoken_mode: bool = False
 
 
 class SpeechRequest(BaseModel):
@@ -415,7 +417,7 @@ def health():
     return {
         "status": "online",
         "assistant": "JARVIS",
-        "version": "9.2.1",
+        "version": "9.2.2",
         "web_search_configured": True,
         "ai_voice_configured": True,
         "ai_voice": "marin",
@@ -704,6 +706,11 @@ def chat(req: ChatRequest):
 
                 + "\nSPARADE LÅNGTIDSMINNEN:\n"
                 + memory_context(memories)
+                + ("\nDetta svar ska spelas upp direkt i en röstgenväg. "
+                   "Svara med 1–3 naturliga, korta meningar i vanlig text, utan markdown, "
+                   "länkar som läses upp eller onödiga upprepningar. Behåll viktig sakinformation. "
+                   "Ge en kort sammanfattning om frågan är stor och erbjud mer detaljer."
+                   if req.spoken_mode else "")
             ),
 
             input=history
@@ -833,3 +840,25 @@ async def speech(req: SpeechRequest):
     except Exception as exc:
         print("JARVIS WAV ERROR:", type(exc).__name__)
         raise HTTPException(status_code=502, detail="JARVIS kunde inte generera rösten.")
+
+
+
+@app.post("/api/voice-assistant")
+async def voice_assistant(req: ChatRequest):
+    """One protected HTTP request for iOS Shortcuts: question in, same Marin WAV out."""
+    if not req.message.strip():
+        raise HTTPException(status_code=400, detail="Meddelandet är tomt.")
+
+    # Use the same authorized chat path; there is no separate API key or public bypass.
+    result = await run_in_threadpool(chat, req.model_copy(update={"spoken_mode": True}))
+    reply = result.get("reply") if isinstance(result, dict) else None
+    if not isinstance(reply, str) or not reply.strip():
+        raise HTTPException(status_code=502, detail="JARVIS gav inget svar.")
+    # Do not read source URLs aloud. Keep the actual answer, limit the file endpoint input.
+    reply = re.sub(r"\[([^\]]+)\]\(https?://[^)]+\)", r"\1", reply)
+    reply = re.sub(r"https?://\S+", "", reply).replace("**", "").strip()
+    if not reply:
+        raise HTTPException(status_code=502, detail="JARVIS gav inget uppläsningsbart svar.")
+    if len(reply) > 4000:
+        reply = reply[:3970].rsplit(" ", 1)[0] + ". Be mig om resten."
+    return await speech(SpeechRequest(text=reply))
