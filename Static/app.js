@@ -39,6 +39,7 @@
     let analyser = null;
     let source = null;
     let bufferSource = null;
+    let streamPlayer = null;
     let samples = null;
     let level = 0;
 
@@ -511,7 +512,7 @@
         if (
             analyser &&
             samples &&
-            (bufferSource || (audio && !audio.paused)) &&
+            (streamPlayer?.playing || bufferSource || (audio && !audio.paused)) &&
             ac?.state === 'running'
         ) {
             analyser.getByteFrequencyData(samples);
@@ -1058,6 +1059,11 @@
             audio = null;
         }
 
+        if (streamPlayer) {
+            streamPlayer.stop();
+            streamPlayer = null;
+        }
+
         if (bufferSource) {
             bufferSource.onended = null;
 
@@ -1208,8 +1214,68 @@
             return;
         }
 
-        state('thinking', 'GENERERAR AI-RÖST');
+        state('thinking', 'ANSLUTER AI-RÖST');
 
+        // Start playing PCM as the Cedar model produces audio, rather than waiting
+        // for the completed WAV. The previous endpoint remains for older browsers.
+        if (window.JarvisVoiceStream && ac && ac.state !== 'closed' &&
+            typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined') {
+            if (ac.state !== 'running') {
+                try {
+                    await Promise.race([
+                        Promise.resolve(unlockAudio()),
+                        new Promise(resolve => setTimeout(resolve, 900))
+                    ]);
+                } catch (_) {}
+            }
+            if (id !== voiceId) return;
+            if (ac.state === 'running') {
+                let player = null;
+                try {
+                    analyser = ac.createAnalyser();
+                    analyser.fftSize = 256;
+                    analyser.smoothingTimeConstant = .8;
+                    samples = new Uint8Array(analyser.frequencyBinCount);
+                    analyser.connect(ac.destination);
+                    controller = new AbortController();
+                    player = window.JarvisVoiceStream.create(ac, analyser, () => {
+                        if (id === voiceId) state('speaking', 'JARVIS TALAR // AI STREAM');
+                    });
+                    streamPlayer = player;
+                    await player.play(Array.from(text).slice(0,4000).join(''), controller.signal);
+                    if (id === voiceId) finish();
+                    return;
+                } catch (e) {
+                    if (id !== voiceId) return;
+                    const started = player?.started;
+                    player?.stop();
+                    streamPlayer = null;
+                    controller?.abort();
+                    controller = null;
+                    if (analyser) {
+                        try { analyser.disconnect(); } catch (_) {}
+                        analyser = null;
+                    }
+                    samples = null;
+                    if (started) {
+                        // Never repeat partially played audio or wake the mic on a broken stream.
+                        if (liveOn) endLive('SAMTALET AVSLUTAT • RÖSTSTRÖMMEN AVBRÖTS');
+                        else {
+                            stopVoice();
+                            disableWake('RÖSTSTRÖMMEN AVBRÖTS – SVARET FINNS I CHATTEN');
+                        }
+                        return;
+                    }
+                    // If the stream fails before audio starts, use the device voice,
+                    // not a second paid request to generate the same response.
+                    state('thinking', 'AKTIVERAR RESERVRÖST');
+                    fallback();
+                    return;
+                }
+            }
+        }
+
+        state('thinking', 'GENERERAR AI-RÖST');
         controller = new AbortController();
 
         try {
@@ -1594,4 +1660,5 @@
     }
 
 })();
+
 

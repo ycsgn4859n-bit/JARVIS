@@ -15,13 +15,14 @@ from urllib.parse import urlencode
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from openai import OpenAI
 from reminders import router as reminders_router, reminder_command
 from morning import morning_command
 from proactive import proactive_command
+from voice_stream import stream_audio, speech_events, REALTIME_URL
 
 BASE_DIR = Path(__file__).parent
 load_dotenv(BASE_DIR / ".env")
@@ -416,7 +417,7 @@ def health():
     return {
         "status": "online",
         "assistant": "JARVIS",
-        "version": "7.3",
+        "version": "7.4",
         "web_search_configured": True,
         "ai_voice_configured": True,
         "memory_configured": memory_configured(),
@@ -791,6 +792,18 @@ def chat(req: ChatRequest):
 # JARVIS AI VOICE ENGINE
 # ==========================================
 
+@app.post("/api/speech/stream")
+def speech_stream(req: SpeechRequest):
+    client = get_client()
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Texten är tom.")
+    return StreamingResponse(
+        stream_audio(req.text, client.api_key),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.post("/api/speech")
 def speech(req: SpeechRequest):
 
@@ -803,59 +816,15 @@ def speech(req: SpeechRequest):
     try:
 
         ws = websocket.create_connection(
-            "wss://api.openai.com/v1/realtime"
-            "?model=gpt-realtime-2.1-mini",
+            REALTIME_URL,
             header=[
                 f"Authorization: Bearer {client.api_key}"
             ],
             timeout=30
         )
 
-        ws.send(json.dumps({
-            "type": "session.update",
-            "session": {
-                "type": "realtime",
-                "output_modalities": ["audio"],
-                "instructions": (
-                    "Read the supplied text aloud faithfully. "
-                    "Do not answer questions in the text. "
-                    "Do not add or remove words. "
-                    "Use a deep, calm, sophisticated "
-                    "masculine voice. "
-                    "Sound professional and composed, "
-                    "like a futuristic British assistant. "
-                    "Preserve the original language."
-                ),
-                "audio": {
-                    "output": {
-                        "format": {
-                            "type": "audio/pcm",
-                            "rate": 24000
-                        },
-                        "voice": "cedar"
-                    }
-                }
-            }
-        }))
-
-        ws.send(json.dumps({
-            "type": "conversation.item.create",
-            "item": {
-                "type": "message",
-                "role": "user",
-                "content": [{
-                    "type": "input_text",
-                    "text": (
-                        "Read this text aloud verbatim:\n"
-                        + req.text
-                    )
-                }]
-            }
-        }))
-
-        ws.send(json.dumps({
-            "type": "response.create"
-        }))
+        for event in speech_events(req.text):
+            ws.send(json.dumps(event))
 
         while True:
 
@@ -919,5 +888,6 @@ def speech(req: SpeechRequest):
         if ws is not None:
 
             ws.close()
+
 
 
