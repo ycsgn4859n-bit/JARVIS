@@ -537,6 +537,33 @@
 
     function initSphere() {
         if (!wrap) return;
+        if (!window.JarvisCore) { initFallbackSphere(); return; }
+        const bars = Array.from(document.querySelectorAll('#waveform span'));
+        function readFrame() {
+            const mode = document.body.dataset.state;
+            const hex = colors[mode] || colors.idle;
+            const rgb = [parseInt(hex.slice(1,3),16)/255, parseInt(hex.slice(3,5),16)/255, parseInt(hex.slice(5,7),16)/255];
+            const volume = soundLevel();
+            const energy = mode==='speaking' ? (analyser ? .14+volume*.85 : .24+.06*Math.sin(Date.now()/105)) : mode==='listening' ? .26 : mode==='thinking' ? .38 : mode==='searching' ? .46 : mode==='error' ? .26 : .075;
+            for(let i=0;i<bars.length;i++){
+                const bar=bars[i];
+                if(mode==='speaking' && analyser && samples){
+                    bar.style.animation='none';
+                    bar.style.height=(3+(samples[Math.floor(i/Math.max(1,bars.length-1)*47)]||0)/255*27)+'px';
+                }else if(bar.style.height){
+                    bar.style.removeProperty('animation');bar.style.removeProperty('height');
+                }
+            }
+            return {rgb,energy};
+        }
+        try {
+            if (window.JarvisCore?.mount(wrap, readFrame, initFallbackSphere)) return;
+        } catch (_) {}
+        initFallbackSphere();
+    }
+
+    function initFallbackSphere() {
+        if (!wrap) return;
         const c = document.createElement('canvas');
         const ctx = c.getContext('2d');
         if (!ctx) return;
@@ -1499,6 +1526,7 @@
     }
 
 })();
+
 
 
 

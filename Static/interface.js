@@ -5,8 +5,8 @@
     const boot = $('boot-screen');
     if (!reduced) {
         try {
-            if (!sessionStorage.getItem('jarvis_8_boot')) {
-                sessionStorage.setItem('jarvis_8_boot', '1');
+            if (!sessionStorage.getItem('jarvis_9_boot')) {
+                sessionStorage.setItem('jarvis_9_boot', '1');
                 boot.hidden = false;
                 setTimeout(() => { boot.hidden = true; }, 750);
             }
@@ -82,6 +82,16 @@
         });
     }
 
+    const focus = $('focus-mode');
+    focus.addEventListener('click', () => {
+        const active=document.body.dataset.focus!=='true';
+        document.body.dataset.focus=String(active);
+        focus.setAttribute('aria-pressed',String(active));
+        focus.setAttribute('aria-label',active?'Avsluta kärnläge':'Aktivera kärnläge');
+        focus.title=active?'Avsluta kärnläge':'Kärnläge';
+        requestAnimationFrame(() => { messages.scrollTop=messages.scrollHeight; });
+    });
+
     function resize() {
         const height = Math.round(window.visualViewport?.height || window.innerHeight);
         document.documentElement.style.setProperty('--visual-height', height+'px');
@@ -92,3 +102,4 @@
     window.addEventListener('resize',resize);
     window.visualViewport?.addEventListener('resize',resize);
 })();
+
