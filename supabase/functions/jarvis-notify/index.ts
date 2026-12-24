@@ -48,11 +48,11 @@ export default { async fetch(req: Request) {
     if (!reminders.length) return Response.json({ ok: true, processed: 0 });
     const devices = await db('jarvis_push_subscriptions?select=endpoint,subscription&limit=20') || [];
     const results = await Promise.all(reminders.map(async (r: {id:number,body:string,due_at:string,lease_token:string,kind?:string}) => {
-      const payload = JSON.stringify({ title: 'J.A.R.V.I.S.', body: r.kind === 'morning' ? r.body : 'Påminnelse, sir. ' + r.body, tag: `jarvis-${r.id}-${r.due_at}`, url: '/' });
+      const payload = JSON.stringify({ title: 'J.A.R.V.I.S.', body: ['morning','proactive'].includes(r.kind || '') ? r.body : 'Påminnelse, sir. ' + r.body, tag: `jarvis-${r.id}-${r.due_at}`, url: '/' });
       const deliveries = await Promise.all(devices.map(async (device: {endpoint:string,subscription:webpush.PushSubscription}) => {
         if (!allowed(device.endpoint) || device.subscription.endpoint !== device.endpoint) return false;
         try {
-          await webpush.sendNotification(device.subscription, payload, { TTL: 3600, urgency: 'normal', timeout: 8000 });
+          await webpush.sendNotification(device.subscription, payload, { TTL: r.kind === 'proactive' ? 300 : 3600, urgency: 'normal', timeout: 8000 });
           return true;
         } catch (e) {
           const status = (e as {statusCode?:number}).statusCode;
@@ -73,3 +73,4 @@ export default { async fetch(req: Request) {
     return Response.json({ ok: false }, { status: 500 });
   }
 }};
+
